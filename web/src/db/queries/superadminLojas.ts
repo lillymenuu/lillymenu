@@ -13,7 +13,7 @@ const RECURSOS_CATEGORIAS: { titulo: string; itens: Record<string, string> }[] =
   { titulo: "Financeiro", itens: { "menu.controle_caixa": "Controle de caixa", "menu.controle_fiado": "Controle de fiado", "menu.financeiro": "Financeiro", "menu.nfce": "NFCe (fiscal)" } },
   { titulo: "Relatórios", itens: { "menu.relatorios": "Relatórios (vendas)", "menu.relatorio_cross_sell": "Relatório de Cross-sell" } },
   { titulo: "Comunicação", itens: { "menu.whatslilly": "WhatsLilly", "menu.lista_transmissao": "Lista de Transmissão", "menu.midia_indoor": "Mídia Indoor – Menu Digital" } },
-  { titulo: "Sistema", itens: { "menu.configuracoes": "Configurações", "menu.cross_sell_config": "Configurações do Cross-sell" } },
+  { titulo: "Sistema", itens: { "menu.configuracoes": "Configurações", "menu.cross_sell_config": "Configurações do Cross-sell", "menu.dominio_personalizado": "Domínio personalizado" } },
 ];
 
 export type PlanoSaas = { id: number; nome: string; valor: number; recursos: string[] | null };

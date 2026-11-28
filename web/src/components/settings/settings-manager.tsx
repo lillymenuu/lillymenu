@@ -31,6 +31,7 @@ import {
   ExternalLink,
   Shuffle,
   Globe,
+  Link2,
   Settings2,
   ChevronRight,
   Lock,
@@ -58,6 +59,7 @@ import { TaxaEntregaDialog } from "@/components/settings/taxa-entrega-dialog";
 import { ImpressaoDialog } from "@/components/settings/impressao-dialog";
 import { CrossSellDialog } from "@/components/settings/cross-sell-dialog";
 import { FusoHorarioDialog } from "@/components/settings/fuso-horario-dialog";
+import { DominioDialog } from "@/components/settings/dominio-dialog";
 import { FUSOS_BRASIL } from "@/lib/fusos";
 
 type CardId =
@@ -78,7 +80,8 @@ type CardId =
   | "taxa-entrega"
   | "impressao"
   | "versiculo-dashboard"
-  | "cross-sell";
+  | "cross-sell"
+  | "dominio";
 
 type CardDef = {
   id: string;
@@ -114,11 +117,14 @@ export function SettingsManager({
   phpAdminUrl,
   pedidosAgendadosDisponivel,
   cadastroPendente: cadastroPendenteInicial = false,
+  dominioDisponivel = false,
 }: {
   dadosIniciais: ConfiguracoesDetalhe;
   phpAdminUrl: string;
   pedidosAgendadosDisponivel: boolean;
   cadastroPendente?: boolean;
+  /** Plano com o recurso menu.dominio_personalizado (Essencial). */
+  dominioDisponivel?: boolean;
 }) {
   const [dados, setDados] = useState(dadosIniciais);
   /* Primeiro acesso: Informacoes da loja ja abre, e nao fecha ate o cadastro chegar a 100%. */
@@ -190,6 +196,13 @@ export function SettingsManager({
           icon: Globe,
           title: "Fuso horário",
           desc: `Relógio da loja: ${FUSOS_BRASIL.find((f) => f.valor === dados.fuso_horario)?.rotulo ?? dados.fuso_horario}.`,
+          badge: "Novo",
+        },
+        {
+          id: "dominio",
+          icon: Link2,
+          title: "Domínio personalizado",
+          desc: "Use seu próprio domínio (ex.: sualoja.com.br) para o seu cardápio.",
           badge: "Novo",
         },
         { id: "pausa", icon: PauseCircle, title: "Pausa programada", desc: "Agende pausas automaticas da loja." },
@@ -290,7 +303,8 @@ export function SettingsManager({
               {section.cards.map((card) => {
                 const Icon = card.icon;
                 const isToggle = card.id === "versiculo-dashboard";
-                const bloqueadoPorPlano = card.id === "pedidos-agendados" && !pedidosAgendadosDisponivel;
+                const bloqueadoPorPlano =
+                  (card.id === "pedidos-agendados" && !pedidosAgendadosDisponivel) || (card.id === "dominio" && !dominioDisponivel);
                 const badge = bloqueadoPorPlano ? "Essencial" : card.badge;
                 const clicavel = !card.disabled && !isToggle;
                 const ativo = !card.disabled;
@@ -404,6 +418,12 @@ export function SettingsManager({
             router.refresh();
           }
         }}
+      />
+      <DominioDialog
+        open={aberto === "dominio"}
+        onOpenChange={(v) => setAberto(v ? "dominio" : null)}
+        disponivel={dominioDisponivel}
+        linkAtual={dados.loja.link}
       />
       <MenuCustomDialog
         open={aberto === "menu-custom"}

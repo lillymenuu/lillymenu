@@ -8,6 +8,7 @@ import type { StorePerfil, StoreCatalogo, StoreProduto, StoreCombo } from "@/lib
 import { StoreView } from "@/components/store/store-view";
 import { lojaPublicaBloqueada } from "@/db/queries/assinatura";
 import { LojaIndisponivel } from "./loja-indisponivel";
+import { HEADER_DOMINIO_LOJA } from "@/lib/dominio";
 
 async function baseUrlAtual(): Promise<string> {
   const store = await headers();
@@ -114,7 +115,8 @@ export default async function StorePage({
     lojaVerificada: perfilNeon.lojaVerificada,
     lojaAtiva: perfilNeon.lojaAtiva,
     slug: perfilNeon.slug,
-    lojaCanonicalUrl: perfilNeon.lojaCanonicalUrl,
+    /* Pelo dominio personalizado o link da loja e a propria raiz (sualoja.com.br). */
+    lojaCanonicalUrl: (await headers()).get(HEADER_DOMINIO_LOJA) ? baseUrl.replace(/\/+$/, "") : perfilNeon.lojaCanonicalUrl,
     descLoja: perfilNeon.descLoja,
     capaLoja: perfilNeon.capaLoja,
     perfilLoja: perfilNeon.perfilLoja,
