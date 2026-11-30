@@ -1,5 +1,6 @@
 import "server-only";
 import { detalheAssinatura } from "@/db/queries/assinatura";
+import { getLandingConfig, lc, parseLines } from "@/db/queries/landingConfig";
 
 export type AssinaturaStatus = "trial" | "ativa" | "suspensa" | "cancelada";
 
@@ -18,6 +19,17 @@ export type PlanoResumo = {
   id: number;
   nome: string;
   valor: number;
+};
+
+/** Plano pago exibido no modal Trocar de plano, com os textos da vitrine (landing_config plano{N}_*). */
+export type PlanoTroca = PlanoResumo & {
+  descricao: string;
+  badge: string;
+  features: string[];
+  /** Plano atual da loja. */
+  atual: boolean;
+  /** Upgrade self-service (valor maior que o atual); os demais passam pelo suporte. */
+  upgrade: boolean;
 };
 
 export type Transacao = {
@@ -44,12 +56,14 @@ export type AssinaturaDetalheResposta = {
   cobranca_pendente: CobrancaPendente | null;
   planos_disponiveis: PlanoResumo[];
   planos_renovacao: PlanoResumo[];
+  planos_troca: PlanoTroca[];
   perfil_cobranca: { cpf: string; telefone: string };
   saas: { pix_chave: string; pix_nome: string; whatsapp_numero: string };
 };
 
 export async function getAssinaturaDetalhe(lojaId: number): Promise<AssinaturaDetalheResposta> {
-  const d = await detalheAssinatura(lojaId);
+  const [d, landing] = await Promise.all([detalheAssinatura(lojaId), getLandingConfig().catch(() => ({}) as Record<string, string>)]);
+  const idsUpgrade = new Set(d.planosDisponiveis.map((p) => p.id));
   return {
     ok: true,
     assinatura: { id: d.assinatura.id, status: d.assinatura.status as AssinaturaStatus, trial_fim: d.assinatura.trialFim, ciclo_fim: d.assinatura.cicloFim },
@@ -69,7 +83,20 @@ export async function getAssinaturaDetalhe(lojaId: number): Promise<AssinaturaDe
         }
       : null,
     planos_disponiveis: d.planosDisponiveis,
-    planos_renovacao: d.planosRenovacao,
+    planos_renovacao: d.planosRenovacao.map((p) => ({ id: p.id, nome: p.nome, valor: Number(p.valor) })),
+    planos_troca: d.planosRenovacao.map((p) => {
+      const slug = p.landingSlug ?? "";
+      return {
+        id: p.id,
+        nome: p.nome,
+        valor: Number(p.valor),
+        descricao: slug ? lc(landing, `${slug}_descricao`) : "",
+        badge: slug ? lc(landing, `${slug}_badge`) : "",
+        features: slug ? parseLines(landing[`${slug}_features`]) : [],
+        atual: p.id === d.plano.id,
+        upgrade: idsUpgrade.has(p.id),
+      };
+    }),
     perfil_cobranca: d.perfilCobranca,
     saas: { pix_chave: d.saas.pixChave, pix_nome: d.saas.pixNome, whatsapp_numero: d.saas.whatsappNumero },
   };

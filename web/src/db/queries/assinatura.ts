@@ -138,7 +138,7 @@ export type DetalheAssinaturaResultado = {
   lojaNome: string;
   cobrancaPendente: CobrancaPendente | null;
   planosDisponiveis: { id: number; nome: string; valor: number }[];
-  planosRenovacao: { id: number; nome: string; valor: number }[];
+  planosRenovacao: { id: number; nome: string; valor: number; landingSlug: string | null }[];
   perfilCobranca: { cpf: string; telefone: string };
   saas: { pixChave: string; pixNome: string; whatsappNumero: string };
 };
@@ -192,7 +192,7 @@ export async function detalheAssinatura(lojaId: number): Promise<DetalheAssinatu
   // diferente de planosDisponiveis (so upgrade), aqui o lojista pode renovar
   // no mesmo plano ou trocar pra qualquer outro, ja que esta pagando na hora.
   const planosRenovacao = await db
-    .select({ id: planos.id, nome: planos.nome, valor: planos.valor })
+    .select({ id: planos.id, nome: planos.nome, valor: planos.valor, landingSlug: planos.landing_slug })
     .from(planos)
     .where(and(eq(planos.ativo, true), sql`${planos.landing_slug} is not null`, gt(planos.valor, 0)))
     .orderBy(planos.valor);
