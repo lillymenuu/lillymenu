@@ -406,7 +406,7 @@ export function SaSuporte({ conversasIniciais, phpAdminUrl }: { conversasIniciai
                           (meu ? (
                             <div className="flex size-8 items-center justify-center overflow-hidden rounded-full border bg-white">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src="/favicon_store.png" alt="Suporte" className="size-[70%] object-contain" />
+                              <img src="/icone-app-192.png" alt="Suporte" className="size-full object-cover" />
                             </div>
                           ) : (
                             <AvatarLoja nome={selecionada.nome} logo={selecionada.logo} phpAdminUrl={phpAdminUrl} className="size-8" />

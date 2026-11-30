@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, Send, Trash2 } from "lucide-react";
+import { Clock3, ImagePlus, Send, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -16,6 +16,9 @@ export type SuporteMensagem = {
 const POLL_MENSAGENS_MS = 4000;
 const POLL_DIGITANDO_MS = 3000;
 const AVISO_DIGITANDO_MS = 3000;
+/* Logo LM da plataforma (mesmo icone do app/PWA, com fundo marrom preenchido). */
+const LOGO_SUPORTE = "/icone-app-192.png";
+const SUGESTOES = ["Como configuro a taxa de entrega?", "Como cadastro um produto?", "Tenho uma dúvida sobre meu plano"];
 
 /* criado_em vem como "YYYY-MM-DD HH:mm:ss" — mesmo parse do chat legado. */
 function parseData(iso: string) {
@@ -213,38 +216,62 @@ export function SuporteChat({
 
   return (
     <div className="flex h-[calc(100dvh-9rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <header className="relative z-10 flex items-center gap-3 border-b bg-card px-4 py-3 shadow-sm">
-        <AvatarSuporte className="size-11" />
-        <div className="min-w-0 flex-1">
-          <h1 className="text-base leading-tight font-semibold">Suporte Lilly Menu</h1>
-          <p
-            className={cn(
-              "flex items-center gap-1.5 truncate text-sm",
-              suporteDigitando ? "font-medium text-emerald-600" : "text-muted-foreground"
-            )}
-          >
-            {suporteDigitando ? (
-              <>
-                digitando
-                <PontinhosDigitando className="bg-emerald-600" />
-              </>
-            ) : (
-              <>
-                <span className="size-2 rounded-full bg-emerald-500" />
-                Equipe online para ajudar
-              </>
-            )}
-          </p>
+      <header className="relative z-10 overflow-hidden border-b bg-linear-to-r from-primary/10 via-card to-card px-4 py-3.5 sm:px-5">
+        <div aria-hidden className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full bg-primary/15 blur-3xl" />
+        <div className="relative flex items-center gap-3">
+          <div className="relative">
+            <AvatarSuporte className="size-12 shadow-[0_8px_18px_-6px_rgb(156_85_35/0.55)]" />
+            <span className="absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full border-2 border-card bg-emerald-500" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-base leading-tight font-semibold tracking-tight">Suporte Lilly Menu</h1>
+            <p
+              className={cn(
+                "mt-0.5 flex items-center gap-1.5 truncate text-sm",
+                suporteDigitando ? "font-medium text-emerald-600" : "text-muted-foreground"
+              )}
+            >
+              {suporteDigitando ? (
+                <>
+                  digitando
+                  <PontinhosDigitando className="bg-emerald-600" />
+                </>
+              ) : (
+                "Equipe online para ajudar"
+              )}
+            </p>
+          </div>
+          <div className="hidden items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur sm:flex">
+            <Clock3 className="size-3.5 text-primary" /> Respondemos por aqui
+          </div>
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto bg-muted/40 px-3 py-5 sm:px-5">
+      <div
+        className="flex flex-1 flex-col gap-1.5 overflow-y-auto bg-muted/40 px-3 py-5 sm:px-5"
+        style={{
+          backgroundImage: "radial-gradient(color-mix(in oklab, var(--primary) 10%, transparent) 1px, transparent 1px)",
+          backgroundSize: "18px 18px",
+        }}
+      >
         {mensagens.length === 0 && (
-          <div className="m-auto flex max-w-xs flex-col items-center gap-3 text-center text-sm text-muted-foreground">
-            <AvatarSuporte className="size-14" />
+          <div className="m-auto flex max-w-sm flex-col items-center gap-4 text-center text-sm text-muted-foreground animate-in fade-in slide-in-from-bottom-2 duration-500">
+            <AvatarSuporte className="size-16 shadow-[0_12px_28px_-10px_rgb(156_85_35/0.6)]" />
             <div>
               <p className="text-base font-semibold text-foreground">Olá! Como podemos ajudar?</p>
               <p className="mt-1">Envie sua dúvida ou problema e a nossa equipe responde por aqui.</p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {SUGESTOES.map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  onClick={() => setTexto(sug)}
+                  className="rounded-full border bg-card px-3 py-1.5 text-xs text-foreground shadow-sm transition-all hover:border-primary/40 hover:text-primary motion-safe:hover:-translate-y-0.5"
+                >
+                  {sug}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -259,9 +286,9 @@ export function SuporteChat({
           const primeiraDoBloco = novoDia || anterior.remetente !== m.remetente;
           const url = m.anexo_arquivo ? urlAnexo(m.anexo_arquivo, phpAdminUrl) : null;
           return (
-            <div key={m.id} className={cn("flex flex-col", primeiraDoBloco && i > 0 && "mt-2.5")}>
+            <div key={m.id} className={cn("flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-300", primeiraDoBloco && i > 0 && "mt-2.5")}>
               {novoDia && (
-                <div className="my-2 self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm">
+                <div className="my-2 self-center rounded-full border bg-card/90 px-3 py-1 text-[11px] font-medium tracking-wide text-muted-foreground shadow-sm backdrop-blur">
                   {rotuloDia(m.criado_em)}
                 </div>
               )}
@@ -277,7 +304,7 @@ export function SuporteChat({
                 <div
                   className={cn(
                     "flex max-w-[min(80%,28rem)] flex-col gap-1.5 rounded-2xl px-3.5 py-2 shadow-sm",
-                    minha ? "bg-primary text-primary-foreground" : "border bg-card text-foreground",
+                    minha ? "bg-linear-to-br from-primary to-primary/85 text-primary-foreground shadow-primary/20" : "border bg-card text-foreground",
                     ultimaDoBloco && (minha ? "rounded-br-md" : "rounded-bl-md")
                   )}
                 >
@@ -369,12 +396,15 @@ export function SuporteChat({
           <button
             type="submit"
             disabled={enviando || (!texto.trim() && !arquivo)}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-opacity hover:bg-primary/90 disabled:opacity-40"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition-all hover:bg-primary/90 enabled:motion-safe:hover:scale-105 enabled:active:scale-95 disabled:opacity-40 disabled:shadow-none"
             aria-label="Enviar"
           >
             <Send size={17} />
           </button>
         </form>
+        <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
+          <ShieldCheck className="size-3" /> Conversa privada entre sua loja e a equipe Lilly Menu
+        </p>
       </div>
     </div>
   );
@@ -382,10 +412,8 @@ export function SuporteChat({
 
 function AvatarSuporte({ className }: { className?: string }) {
   return (
-    <div className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-full border bg-white", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/favicon_store.png" alt="Suporte Lilly Menu" className="size-[70%] object-contain" />
-    </div>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={LOGO_SUPORTE} alt="Suporte Lilly Menu" className={cn("shrink-0 rounded-full object-cover ring-1 ring-primary/20", className)} />
   );
 }
 
