@@ -19,6 +19,8 @@ import { reacaoVersiculoDoDia } from "@/db/queries/versiculoReacao";
 import { dataLoja } from "@/db/queries/tempo";
 import { formatBRLMilhar } from "@/components/ordermanager/constants";
 import { exigirRecurso, getSidebarDataCached } from "@/lib/acessoRecurso";
+import { lojaTemConversaSuporte, unreadLoja } from "@/db/queries/suporteChat";
+import { SuporteFlutuante } from "@/components/suporte/suporte-flutuante";
 
 async function resolverLinkLoja(lojaId: number): Promise<string> {
   const linkLojaRaw = await getConfig(lojaId, "link_loja", "");
@@ -57,6 +59,18 @@ async function VersiculoDashboard({ adminId, lojaId }: { adminId: number; lojaId
       reacaoInicial={reacao === "gostou" || reacao === "nao_gostou" ? reacao : null}
     />
   );
+}
+
+/* Bate-papo flutuante do suporte: so para lojas que ja iniciaram conversa na tela de Suporte. Em streaming, nao atrasa o dashboard. */
+async function SuporteFlutuanteDashboard({ adminId, lojaId, perfil, phpAdminUrl }: { adminId: number; lojaId: number; perfil: string; phpAdminUrl: string }) {
+  const [temConversa, naoLidas, sidebar] = await Promise.all([
+    lojaTemConversaSuporte(lojaId),
+    unreadLoja(lojaId),
+    getSidebarDataCached(adminId, lojaId, perfil).catch(() => null),
+  ]);
+  if (!temConversa) return null;
+  const logo = sidebar?.loja.logo ? (sidebar.loja.logo.startsWith("http") ? sidebar.loja.logo : `${phpAdminUrl}/${sidebar.loja.logo}`) : null;
+  return <SuporteFlutuante phpAdminUrl={phpAdminUrl} lojaNome={sidebar?.loja.nome ?? "Minha loja"} lojaLogo={logo} naoLidasIniciais={naoLidas} />;
 }
 
 export default async function DashboardPage({
@@ -194,6 +208,10 @@ export default async function DashboardPage({
           dias={funil.dias}
         />
       )}
+
+      <Suspense fallback={null}>
+        <SuporteFlutuanteDashboard adminId={sessao.id} lojaId={sessao.lojaId} perfil={sessao.perfil} phpAdminUrl={phpAdminUrl} />
+      </Suspense>
 
       {versiculoAtivo && (
         <Suspense fallback={null}>

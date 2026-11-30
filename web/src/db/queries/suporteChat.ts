@@ -185,3 +185,17 @@ export async function digitandoLojaGet(lojaId: number): Promise<boolean> {
     .limit(1);
   return Boolean(linha);
 }
+
+/** A loja ja iniciou conversa no Suporte (mandou ao menos uma mensagem): libera o bate-papo flutuante do dashboard. */
+export async function lojaTemConversaSuporte(lojaId: number): Promise<boolean> {
+  try {
+    const [linha] = await db
+      .select({ id: suporteMensagens.id })
+      .from(suporteMensagens)
+      .where(and(eq(suporteMensagens.loja_id, lojaId), eq(suporteMensagens.remetente, "loja")))
+      .limit(1);
+    return !!linha;
+  } catch {
+    return false;
+  }
+}

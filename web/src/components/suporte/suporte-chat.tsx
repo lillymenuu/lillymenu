@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, ImagePlus, Send, ShieldCheck, Trash2 } from "lucide-react";
+import { Clock3, ImagePlus, Send, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -64,11 +64,16 @@ export function SuporteChat({
   phpAdminUrl,
   lojaNome,
   lojaLogo,
+  flutuante = false,
+  onFechar,
 }: {
   mensagensIniciais: SuporteMensagem[];
   phpAdminUrl: string;
   lojaNome: string;
   lojaLogo: string | null;
+  /** Versao compacta do bate-papo flutuante (dashboard): ocupa o painel inteiro e mostra o botao de fechar. */
+  flutuante?: boolean;
+  onFechar?: () => void;
 }) {
   const [mensagens, setMensagens] = useState(mensagensIniciais);
   const [texto, setTexto] = useState("");
@@ -215,7 +220,12 @@ export function SuporteChat({
   }
 
   return (
-    <div className="flex h-[calc(100dvh-9rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
+    <div
+      className={cn(
+        "flex flex-col overflow-hidden bg-card",
+        flutuante ? "h-full" : "h-[calc(100dvh-9rem)] min-h-[460px] rounded-2xl border shadow-sm"
+      )}
+    >
       <header className="relative z-10 overflow-hidden border-b bg-linear-to-r from-primary/10 via-card to-card px-4 py-3.5 sm:px-5">
         <div aria-hidden className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full bg-primary/15 blur-3xl" />
         <div className="relative flex items-center gap-3">
@@ -241,9 +251,21 @@ export function SuporteChat({
               )}
             </p>
           </div>
-          <div className="hidden items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur sm:flex">
-            <Clock3 className="size-3.5 text-primary" /> Respondemos por aqui
-          </div>
+          {onFechar ? (
+            <button
+              type="button"
+              onClick={onFechar}
+              className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label="Fechar bate-papo"
+              title="Fechar"
+            >
+              <X className="size-4" />
+            </button>
+          ) : (
+            <div className="hidden items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur sm:flex">
+              <Clock3 className="size-3.5 text-primary" /> Respondemos por aqui
+            </div>
+          )}
         </div>
       </header>
 
