@@ -118,6 +118,7 @@ export function SettingsManager({
   pedidosAgendadosDisponivel,
   cadastroPendente: cadastroPendenteInicial = false,
   dominioDisponivel = false,
+  crossSellDisponivel = false,
 }: {
   dadosIniciais: ConfiguracoesDetalhe;
   phpAdminUrl: string;
@@ -125,6 +126,8 @@ export function SettingsManager({
   cadastroPendente?: boolean;
   /** Plano com o recurso menu.dominio_personalizado (Essencial). */
   dominioDisponivel?: boolean;
+  /** Plano com o recurso menu.cross_sell_config (Essencial). */
+  crossSellDisponivel?: boolean;
 }) {
   const [dados, setDados] = useState(dadosIniciais);
   /* Primeiro acesso: Informacoes da loja ja abre, e nao fecha ate o cadastro chegar a 100%. */
@@ -264,6 +267,10 @@ export function SettingsManager({
       router.push("/scheduled-orders");
       return;
     }
+    if (id === "cross-sell" && !crossSellDisponivel) {
+      router.push("/plan-details");
+      return;
+    }
     setAberto(id as CardId);
   }
 
@@ -304,7 +311,8 @@ export function SettingsManager({
                 const Icon = card.icon;
                 const isToggle = card.id === "versiculo-dashboard";
                 const bloqueadoPorPlano =
-                  (card.id === "pedidos-agendados" && !pedidosAgendadosDisponivel) || (card.id === "dominio" && !dominioDisponivel);
+                  (card.id === "pedidos-agendados" && !pedidosAgendadosDisponivel) || (card.id === "dominio" && !dominioDisponivel) ||
+                  (card.id === "cross-sell" && !crossSellDisponivel);
                 const badge = bloqueadoPorPlano ? "Essencial" : card.badge;
                 const clicavel = !card.disabled && !isToggle;
                 const ativo = !card.disabled;
@@ -502,7 +510,7 @@ export function SettingsManager({
         lojaNome={dados.loja.nome}
       />
       <CrossSellDialog
-        open={aberto === "cross-sell"}
+        open={aberto === "cross-sell" && crossSellDisponivel}
         onOpenChange={(v) => setAberto(v ? "cross-sell" : null)}
         ativo={dados.cross_sell_ativo}
         onSalvo={recarregar}

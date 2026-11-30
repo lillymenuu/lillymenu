@@ -3,6 +3,8 @@ import { and, eq, inArray, sql, notInArray, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { pedidoItens, produtos, categorias, estoque } from "@/db/schema";
 import { getConfig } from "@/db/queries/config";
+import { temRecursoPlano } from "@/db/queries/assinatura";
+import { RECURSO_CROSS_SELL } from "@/lib/crossSell";
 
 /*
  * Equivalente de public/api/cross_sell_sugestoes.php: sugere produtos pra
@@ -50,6 +52,8 @@ export type CrossSellProdutoSugerido = { id: number; nome: string; preco: number
 export async function crossSellSugestoes(lojaId: number, idsCarrinho: number[], nomesCarrinhoExtra: string[]): Promise<{ ok: true; ativo: boolean; produtos: CrossSellProdutoSugerido[] }> {
   const ativo = (await getConfig(lojaId, "cross_sell_ativo", "0")) === "1";
   if (!ativo) return { ok: true, ativo: false, produtos: [] };
+  /* Loja que ativou e depois ficou sem o recurso no plano (ex.: fim do Essencial) nao mostra mais as sugestoes. */
+  if (!(await temRecursoPlano(lojaId, "admin", RECURSO_CROSS_SELL))) return { ok: true, ativo: false, produtos: [] };
 
   let nomesCarrinho: string[] = [];
   if (idsCarrinho.length > 0) {
