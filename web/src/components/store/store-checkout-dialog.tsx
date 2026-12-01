@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useViewportVisivel } from "@/components/store/use-viewport-visivel";
 import { AlertCircle, Bike, Calendar, ChevronDown, Copy, CreditCard, Info, Loader2, Map, MapPin, QrCode, User, UtensilsCrossed, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
@@ -29,36 +30,11 @@ const FORMAS_PAGAMENTO: { valor: string; label: string; sub: string; icon: typeo
   { valor: "debito", label: "Cartao de debito", sub: "Bandeiras aceitas na entrega", icon: CreditCard, flag: "debAtivo" },
 ];
 
-/* Bottom sheet no iPhone (Safari):
-   - com o teclado aberto so o visual viewport encolhe/rola; um painel com bottom:0 fica preso
-     no layout viewport e a pagina aparece no vao entre ele e o teclado. Devolve a base da area
-     VISIVEL (visualViewport.offsetTop + height) pra ancorar o painel ali. (window.innerHeight
-     nao serve: no iOS ele ja acompanha o visual viewport.)
-   - overflow:hidden no html/body (scroll lock do Base UI) e ignorado pelo iOS: o cardapio de
-     tras continua rolando. Trava com body position:fixed e devolve a rolagem ao fechar. */
+/* Bottom sheet no iPhone: ancora o painel na base da area visivel (acima do teclado) e trava o
+   cardapio de tras. Detalhes em useViewportVisivel. */
 function useBottomSheetMobile(ativo: boolean): number | null {
-  const [baseVisivel, setBaseVisivel] = useState<number | null>(null);
-  useEffect(() => {
-    if (!ativo || typeof window === "undefined") return;
-    const body = document.body;
-    const scrollY = window.scrollY;
-    const anterior = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width };
-    Object.assign(body.style, { position: "fixed", top: `-${scrollY}px`, left: "0", right: "0", width: "100%" });
-
-    const vv = window.visualViewport;
-    const atualizar = () => vv && setBaseVisivel(Math.round(vv.offsetTop + vv.height));
-    atualizar();
-    vv?.addEventListener("resize", atualizar);
-    vv?.addEventListener("scroll", atualizar);
-    return () => {
-      vv?.removeEventListener("resize", atualizar);
-      vv?.removeEventListener("scroll", atualizar);
-      Object.assign(body.style, anterior);
-      window.scrollTo(0, scrollY);
-      setBaseVisivel(null);
-    };
-  }, [ativo]);
-  return baseVisivel;
+  const vv = useViewportVisivel(ativo);
+  return vv ? vv.topo + vv.altura : null;
 }
 
 function fieldClass() {

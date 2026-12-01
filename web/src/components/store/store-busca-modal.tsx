@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useStoreTheme } from "@/components/store/store-theme";
 import { formatarPreco } from "@/lib/store/format";
 import { PRODUTO_IMAGEM_PADRAO } from "@/lib/produtoImagem";
+import { useViewportVisivel } from "@/components/store/use-viewport-visivel";
 import type { StoreCategoria, StoreCombo, StoreProduto } from "@/lib/store/types";
 
 type CategoriaComItens = { cat: StoreCategoria; produtos: StoreProduto[]; combos: StoreCombo[] };
@@ -36,6 +37,9 @@ export function StoreBuscaModal({
 }) {
   const { brown } = useStoreTheme();
   const [busca, setBusca] = useState("");
+  /* iPhone com teclado aberto: o modal acompanha a area visivel (senao o fim da lista fica atras do
+     teclado e a rolagem "vaza" pro cardapio de tras). */
+  const viewport = useViewportVisivel(open);
 
   const termo = normalizar(busca.trim());
   const resultado = useMemo(() => {
@@ -58,7 +62,7 @@ export function StoreBuscaModal({
     >
       <DialogContent
         showCloseButton={false}
-        style={{ maxWidth: 901 }}
+        style={{ maxWidth: 901, ...(viewport ? { top: viewport.topo, height: viewport.altura } : null) }}
         className="top-0 left-1/2 flex h-dvh w-full -translate-x-1/2 translate-y-0 flex-col gap-0 rounded-none bg-white p-0 duration-300 ease-out data-open:slide-in-from-bottom-10 data-closed:slide-out-to-bottom-10 data-closed:duration-250 sm:top-0"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-5 pb-3">
@@ -96,7 +100,7 @@ export function StoreBuscaModal({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+        <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
           {resultado.length === 0 ? (
             <div className="flex flex-col items-center px-4 py-16 text-center">
               <div className="mb-3 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-300">
