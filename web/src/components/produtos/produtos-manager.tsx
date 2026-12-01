@@ -1,7 +1,7 @@
 "use client";
 
 import { avisarCatalogoAlterado } from "@/lib/catalogoSync";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -61,6 +61,14 @@ export function ProdutosManager({
 }) {
   const router = useRouter();
   const [busca, setBusca] = useState("");
+  // Cabecalho fixo: a borda inferior so aparece depois que a pagina rolou (separa do conteudo que passa por baixo)
+  const [cabecalhoRolado, setCabecalhoRolado] = useState(false);
+  useEffect(() => {
+    const atualizar = () => setCabecalhoRolado(window.scrollY > 4);
+    atualizar();
+    window.addEventListener("scroll", atualizar, { passive: true });
+    return () => window.removeEventListener("scroll", atualizar);
+  }, []);
   const [somentePromo, setSomentePromo] = useState(false);
   const [statusFiltro, setStatusFiltro] = useState<"todos" | "ativos" | "inativos">("todos");
   const [formOpen, setFormOpen] = useState(false);
@@ -219,7 +227,13 @@ export function ProdutosManager({
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 p-6 min-[1800px]:max-w-none">
       <ScrollToTop />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Fixo no topo ao rolar; no celular fica logo abaixo do header do app (44px + py-2 + borda + safe area) */}
+      <div
+        className={cn(
+          "sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.3125rem)] z-20 -mx-6 -mt-6 -mb-4 flex flex-wrap items-center justify-between gap-3 border-b bg-background/85 px-6 pt-6 pb-4 backdrop-blur-md transition-colors md:top-0",
+          cabecalhoRolado ? "border-border" : "border-transparent"
+        )}
+      >
         <div>
           <h1 className="text-2xl font-semibold">Produtos</h1>
           <p className="text-sm text-muted-foreground">Aqui você cadastra e gerencia seus produtos e categorias</p>
