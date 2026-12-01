@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { avisarCatalogoAlterado } from "@/lib/catalogoSync";
 import { toast } from "sonner";
 import { GripVertical } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -46,6 +47,7 @@ export function ReordenarCategoriasDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ordem: lista.map((c) => c.id) }),
       });
+      avisarCatalogoAlterado();
       toast.success("Categorias reordenadas com sucesso");
       onOpenChange(false);
       router.refresh();

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { avisarCatalogoAlterado } from "@/lib/catalogoSync";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -107,6 +108,8 @@ async function postJson<T>(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  /* Toda gravacao do combo mexe no cardapio: avisa a loja aberta em outra aba do navegador. */
+  avisarCatalogoAlterado();
   return res.json();
 }
 

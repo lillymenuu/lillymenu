@@ -169,6 +169,7 @@ export function ProdutosManager({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: combo.id, ativo: novoAtivo }),
     });
+    avisarCatalogoAlterado();
     toast.success(novoAtivo ? "Combo ativado com sucesso" : "Combo desativado com sucesso");
     router.refresh();
   }
@@ -192,6 +193,7 @@ export function ProdutosManager({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: produto.id, destaque: novoDestaque }),
     });
+    avisarCatalogoAlterado();
     toast.success(novoDestaque ? "Produto adicionado aos destaques" : "Produto removido dos destaques");
     router.refresh();
   }
@@ -203,6 +205,7 @@ export function ProdutosManager({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: cat.id, nome: cat.nome, ativo: novoAtivo, modo_exibicao: cat.modo_exibicao }),
     });
+    avisarCatalogoAlterado();
     toast.success(novoAtivo ? "Categoria ativada com sucesso" : "Categoria pausada com sucesso");
     router.refresh();
   }
@@ -216,6 +219,7 @@ export function ProdutosManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: categoriaParaExcluir.id }),
       });
+      avisarCatalogoAlterado();
       toast.success("Categoria excluída com sucesso");
       setCategoriaParaExcluir(null);
       router.refresh();

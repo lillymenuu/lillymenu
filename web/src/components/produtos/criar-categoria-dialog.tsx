@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { avisarCatalogoAlterado } from "@/lib/catalogoSync";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -63,6 +64,7 @@ export function CriarCategoriaDialog({
         setErro(data.msg ?? "Erro ao salvar categoria.");
         return;
       }
+      avisarCatalogoAlterado();
       toast.success(categoria ? "Categoria atualizada com sucesso" : "Categoria criada com sucesso");
       onOpenChange(false);
       router.refresh();

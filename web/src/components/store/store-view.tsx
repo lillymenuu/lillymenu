@@ -1,5 +1,6 @@
 "use client";
 
+import { ouvirCatalogoAlterado } from "@/lib/catalogoSync";
 import { useEffect, useRef, useState } from "react";
 import {
   AtSign,
@@ -222,7 +223,21 @@ function StoreViewInner({ perfil: perfilInicial, catalogo }: { perfil: StorePerf
       }
     }
     const id = setInterval(verificarStatus, 20000);
-    return () => clearInterval(id);
+    /* Sem esperar o proximo ciclo de 20s: confere na hora quando o cliente volta pra aba
+       (o polling fica parado com a aba escondida) e quando o admin, aberto no mesmo
+       navegador, avisa que salvou algo no cardapio (BroadcastChannel). */
+    function aoVoltar() {
+      if (document.visibilityState === "visible") verificarStatus();
+    }
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", aoVoltar);
+    const pararDeOuvir = ouvirCatalogoAlterado(() => verificarStatus());
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", aoVoltar);
+      pararDeOuvir();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perfil.loja_id]);
 

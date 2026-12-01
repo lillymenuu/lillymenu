@@ -1,6 +1,6 @@
 /*
  * Aviso entre abas do mesmo navegador: quando o cadastro de produto/estoque e salvo numa aba, as
- * outras (ex.: Balcao aberto) recarregam o catalogo sem precisar de F5.
+ * outras (ex.: Balcao aberto, loja publica) recarregam o catalogo sem precisar de F5.
  */
 const CANAL = "lillymenu-catalogo";
 
