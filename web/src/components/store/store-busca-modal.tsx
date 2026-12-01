@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ImageIcon, Layers, Plus, Search, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useStoreTheme } from "@/components/store/store-theme";
 import { formatarPreco } from "@/lib/store/format";
 import { PRODUTO_IMAGEM_PADRAO } from "@/lib/produtoImagem";
-import { useViewportVisivel } from "@/components/store/use-viewport-visivel";
+import { useBloquearArrasto, useViewportVisivel } from "@/components/store/use-viewport-visivel";
 import type { StoreCategoria, StoreCombo, StoreProduto } from "@/lib/store/types";
 
 type CategoriaComItens = { cat: StoreCategoria; produtos: StoreProduto[]; combos: StoreCombo[] };
@@ -40,6 +40,8 @@ export function StoreBuscaModal({
   /* iPhone com teclado aberto: o modal acompanha a area visivel (senao o fim da lista fica atras do
      teclado e a rolagem "vaza" pro cardapio de tras). */
   const viewport = useViewportVisivel(open);
+  const listaRef = useRef<HTMLDivElement>(null);
+  useBloquearArrasto(open, listaRef);
 
   const termo = normalizar(busca.trim());
   const resultado = useMemo(() => {
@@ -100,7 +102,7 @@ export function StoreBuscaModal({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+        <div ref={listaRef} className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
           {resultado.length === 0 ? (
             <div className="flex flex-col items-center px-4 py-16 text-center">
               <div className="mb-3 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-300">

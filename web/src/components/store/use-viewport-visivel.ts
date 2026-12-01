@@ -35,3 +35,39 @@ export function useViewportVisivel(ativo: boolean): ViewportVisivel | null {
   }, [ativo]);
   return visivel;
 }
+
+/* iOS com o teclado aberto deixa arrastar (pan) a area visivel mesmo com o body travado, e o modal
+   "anda" junto. Enquanto ativo, bloqueia o arrasto fora da area rolavel e, dentro dela, quando ja
+   esta no topo/fim (ou nao tem o que rolar) — e ai que o gesto vazava para a pagina. */
+export function useBloquearArrasto(ativo: boolean, areaRolavel: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!ativo || typeof window === "undefined") return;
+    let inicioY = 0;
+    const aoIniciar = (e: TouchEvent) => {
+      inicioY = e.touches[0]?.clientY ?? 0;
+    };
+    const aoMover = (e: TouchEvent) => {
+      if (e.touches.length > 1) return; // pinca/zoom
+      const area = areaRolavel.current;
+      const alvo = e.target as Node | null;
+      if (!area || !alvo || !area.contains(alvo)) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const y = e.touches[0]?.clientY ?? 0;
+      const dy = y - inicioY; // > 0: dedo descendo (rolando pra cima); medido desde o ultimo movimento
+      inicioY = y;
+      const noTopo = area.scrollTop <= 0;
+      const noFim = Math.ceil(area.scrollTop + area.clientHeight) >= area.scrollHeight;
+      if ((noTopo && dy > 0) || (noFim && dy < 0)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    document.addEventListener("touchstart", aoIniciar, { passive: true });
+    document.addEventListener("touchmove", aoMover, { passive: false });
+    return () => {
+      document.removeEventListener("touchstart", aoIniciar);
+      document.removeEventListener("touchmove", aoMover);
+    };
+  }, [ativo, areaRolavel]);
+}
