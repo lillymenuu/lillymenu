@@ -187,7 +187,7 @@ function StoreViewInner({ perfil: perfilInicial, catalogo }: { perfil: StorePerf
 
   /* Loja publica: horario/pausa/catalogo podem mudar no admin a qualquer
      momento enquanto o cliente esta navegando. Mesmo mecanismo do loja.js
-     legado (_atualizarLojaStatus/_verificarNovaCatalogoVersao), 20s. */
+     legado (_atualizarLojaStatus/_verificarNovaCatalogoVersao); aqui a cada 5s pra alteracao do admin chegar rapido no celular do cliente (so roda com a aba visivel). */
   useEffect(() => {
     async function verificarStatus() {
       if (document.visibilityState !== "visible") return;
@@ -222,8 +222,8 @@ function StoreViewInner({ perfil: perfilInicial, catalogo }: { perfil: StorePerf
         // silencioso — polling nao pode travar a navegacao do cliente
       }
     }
-    const id = setInterval(verificarStatus, 20000);
-    /* Sem esperar o proximo ciclo de 20s: confere na hora quando o cliente volta pra aba
+    const id = setInterval(verificarStatus, 5000);
+    /* Sem esperar o proximo ciclo de 5s: confere na hora quando o cliente volta pra aba
        (o polling fica parado com a aba escondida) e quando o admin, aberto no mesmo
        navegador, avisa que salvou algo no cardapio (BroadcastChannel). */
     function aoVoltar() {
