@@ -239,10 +239,12 @@ export function StoreComboDialog({
         type="button"
         disabled={!podeAdicionar}
         onClick={adicionar}
-        className="flex-1 rounded-full py-3.5 text-[.9rem] font-bold text-white transition-colors disabled:cursor-not-allowed"
+        className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-full px-5 text-[.9rem] font-bold text-white transition-colors disabled:cursor-not-allowed"
         style={{ background: podeAdicionar ? brown : "#c0a88a" }}
       >
-        {passosFaltando.length > 0 ? `Selecione "${passosFaltando[0].nome}"` : `Adicionar ${formatarPreco(precoUnit * qtd)}`}
+        <span className="truncate" title={passosFaltando.length > 0 ? `Selecione ${passosFaltando[0].nome}` : undefined}>
+          {passosFaltando.length > 0 ? `Selecione: ${passosFaltando[0].nome}` : `Adicionar ${formatarPreco(precoUnit * qtd)}`}
+        </span>
       </button>
     </div>
   );

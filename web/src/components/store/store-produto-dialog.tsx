@@ -352,7 +352,7 @@ export function StoreProdutoDialog({
           type="button"
           disabled={!podeAdicionar}
           onClick={adicionar}
-          className="flex-1 rounded-full py-3.5 text-[.9rem] font-bold text-white transition-colors disabled:cursor-not-allowed"
+          className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-full px-5 text-[.9rem] font-bold text-white transition-colors disabled:cursor-not-allowed"
           style={{ background: podeAdicionar ? brown : temOpcoes ? "#a3a3a3" : "#c0a88a" }}
         >
           {produto.esgotado
@@ -500,16 +500,18 @@ export function StoreProdutoDialog({
               type="button"
               disabled={!podeAdicionar}
               onClick={adicionar}
-              className="flex-1 rounded-full py-3.5 text-[.9rem] font-bold text-white transition-colors disabled:cursor-not-allowed"
+              className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-full px-5 text-[.9rem] font-bold text-white transition-colors disabled:cursor-not-allowed"
               style={{ background: podeAdicionar ? brown : "#c0a88a" }}
             >
-              {produto.esgotado
-                ? "Esgotado"
-                : pendente
-                  ? `Selecione "${pendente}"`
-                  : usandoQtdPorVariacao
-                    ? `Adicionar ${totalQtdVariacoes} ${totalQtdVariacoes === 1 ? "item" : "itens"} · ${formatarPreco(total)}`
-                    : `Adicionar ${formatarPreco(total)}`}
+              <span className="truncate" title={pendente && !produto.esgotado ? `Selecione ${pendente}` : undefined}>
+                {produto.esgotado
+                  ? "Esgotado"
+                  : pendente
+                    ? `Selecione: ${pendente}`
+                    : usandoQtdPorVariacao
+                      ? `Adicionar ${totalQtdVariacoes} ${totalQtdVariacoes === 1 ? "item" : "itens"} · ${formatarPreco(total)}`
+                      : `Adicionar ${formatarPreco(total)}`}
+              </span>
             </button>
           </div>
           )
