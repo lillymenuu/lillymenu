@@ -42,7 +42,12 @@ export function StoreInfoDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="flex max-h-[88dvh] w-[calc(100%-24px)] max-w-[420px] flex-col gap-0 overflow-hidden rounded-[20px] p-0 sm:max-w-[420px]">
+      {/* Mobile: bottom sheet igual ao modal de endereco — preso na base, respiro nas laterais e entrada
+          suave de baixo pra cima. sm+: modal centralizado. */}
+      <DialogContent
+        showCloseButton={false}
+        className="top-auto right-3 bottom-0 left-3 flex max-h-[88dvh] w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-[20px] rounded-b-none p-0 pb-[env(safe-area-inset-bottom)] duration-300 ease-out data-open:zoom-in-100 data-open:slide-in-from-bottom data-closed:duration-200 data-closed:zoom-out-100 data-closed:slide-out-to-bottom sm:top-1/2 sm:right-auto sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:pb-0 sm:data-open:zoom-in-95 sm:data-open:slide-in-from-bottom-0 sm:data-closed:zoom-out-95 sm:data-closed:slide-out-to-bottom-0"
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-[18px] py-3.5">
           <DialogTitle className="text-[.92rem] font-bold text-neutral-900">Informações da loja</DialogTitle>
           <button type="button" onClick={() => onOpenChange(false)} className="flex size-7 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">
