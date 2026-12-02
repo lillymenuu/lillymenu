@@ -246,7 +246,9 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
         (vOutro > 0 ? t("vOutro", d2(vOutro)) : "") +
         t("indTot", "1");
 
-      return `<det nItem="${idx + 1}"><prod>${prod}</prod><imposto><ICMS>${icms.xml}</ICMS>${pis.xml}${cofins.xml}</imposto></det>`;
+      // Em homologacao o xProd do item 1 e obrigatoriamente o texto padrao; o nome real vai em infAdProd.
+      const infAdProd = homologacao && idx === 0 ? t("infAdProd", txt(item.descricao, 500)) : "";
+      return `<det nItem="${idx + 1}"><prod>${prod}</prod><imposto><ICMS>${icms.xml}</ICMS>${pis.xml}${cofins.xml}</imposto>${infAdProd}</det>`;
     })
     .join("");
 

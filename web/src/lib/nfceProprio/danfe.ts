@@ -12,7 +12,7 @@ import QRCode from "qrcode";
 
 export type DadosDanfe = {
   emitente: { razaoSocial: string; cnpj: string; ie: string; endereco: string };
-  itens: { codigo: string; descricao: string; quantidade: number; unidade: string; valorUnitario: number; valorTotal: number }[];
+  itens: { codigo: string; descricao: string; infAdicional: string; quantidade: number; unidade: string; valorUnitario: number; valorTotal: number }[];
   totais: { quantidadeItens: number; valorProdutos: number; desconto: number; acrescimo: number; valorNota: number; troco: number };
   pagamentos: { forma: string; valor: number }[];
   consumidor: string | null;
@@ -84,6 +84,7 @@ export function lerDanfe(xml: string): DadosDanfe {
     return {
       codigo: t(prod, "cProd"),
       descricao: t(prod, "xProd"),
+      infAdicional: t(det, "infAdProd"),
       quantidade: n(t(prod, "qCom")),
       unidade: t(prod, "uCom"),
       valorUnitario: n(t(prod, "vUnCom")),
@@ -181,7 +182,13 @@ function desenhar(doc: PDFKit.PDFDocument, d: DadosDanfe, qrPng: Buffer, cancela
   doc.text("V.TOTAL", M + UTIL * 0.85, y, { width: UTIL * 0.15, align: "right" });
   y += 9;
   for (const item of d.itens) {
-    texto(`${item.codigo}  ${item.descricao}`, { tam: 6.5 });
+    // Homologacao: xProd do item 1 e o texto padrao da SEFAZ; o nome real veio em infAdProd.
+    if (item.infAdicional) {
+      texto(`${item.codigo}  ${item.infAdicional}`, { tam: 6.5 });
+      texto(item.descricao, { tam: 5.5 });
+    } else {
+      texto(`${item.codigo}  ${item.descricao}`, { tam: 6.5 });
+    }
     doc.font("Helvetica").fontSize(6.5);
     doc.text(`${qtd(item.quantidade)} ${item.unidade}`, colQtd, y, { width: UTIL * 0.18 });
     doc.text(brl(item.valorUnitario), colUnit, y, { width: UTIL * 0.15, align: "right" });
