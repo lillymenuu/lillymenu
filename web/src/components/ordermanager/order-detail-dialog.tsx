@@ -50,13 +50,16 @@ import { cn } from "cn";
 import { usePosOverlay } from "@/components/pos/pos-overlay-provider";
 import { imprimirManual, mensagemErroQZ } from "@/lib/impressao-qz";
 
-type NotaFiscalResumo = { status: string; chave: string | null; pdf_url: string | null; mensagem_erro: string | null };
+type NotaFiscalResumo = { status: string; chave: string | null; pdf_url: string | null; xml_url: string | null; mensagem_erro: string | null };
+type AcoesNfce = { podeEmitir: boolean; podeCancelar: boolean };
 
 const STATUS_NFCE_LABELS: Record<string, string> = {
   processando: "processando…",
   concluido: "emitida",
   rejeitado: "rejeitada",
   denegado: "denegada",
+  cancelado: "cancelada",
+  erro: "com erro",
 };
 
 function Skeleton({ className }: { className?: string }) {
@@ -204,6 +207,10 @@ export function OrderDetailDialog({
   const [nfceDisponivel, setNfceDisponivel] = useState(false);
   const [emitindoNfce, setEmitindoNfce] = useState(false);
   const [atualizandoNfce, setAtualizandoNfce] = useState(false);
+  const [acoesNfce, setAcoesNfce] = useState<AcoesNfce>({ podeEmitir: true, podeCancelar: false });
+  const [cancelarNfceOpen, setCancelarNfceOpen] = useState(false);
+  const [justificativaNfce, setJustificativaNfce] = useState("");
+  const [cancelandoNfce, setCancelandoNfce] = useState(false);
 
   useEffect(() => {
     if (!open || !pedidoId) return;
@@ -244,10 +251,44 @@ export function OrderDetailDialog({
       } else {
         const dataNfce = await resNfce.json();
         setNfceDisponivel(Boolean(dataNfce.ok));
-        setNotaFiscal(dataNfce.nota ?? null);
+        aplicarNfce(dataNfce);
       }
     } catch {
       setNfceDisponivel(false);
+    }
+  }
+
+  function aplicarNfce(data: { nota?: NotaFiscalResumo | null; podeEmitir?: boolean; podeCancelar?: boolean }) {
+    setNotaFiscal(data.nota ?? null);
+    setAcoesNfce({ podeEmitir: data.podeEmitir ?? !data.nota, podeCancelar: Boolean(data.podeCancelar) });
+  }
+
+  async function cancelarNfce() {
+    if (!pedidoId) return;
+    if (justificativaNfce.trim().length < 15) {
+      toast.error("Escreva o motivo do cancelamento (mínimo 15 caracteres).");
+      return;
+    }
+    setCancelandoNfce(true);
+    try {
+      const res = await fetch("/api/nfce/cancelar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pedidoId, justificativa: justificativaNfce.trim() }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        toast.error(data.msg ?? "Erro ao cancelar a NFCe.");
+        return;
+      }
+      aplicarNfce(data);
+      setCancelarNfceOpen(false);
+      setJustificativaNfce("");
+      toast.success("NFCe cancelada na SEFAZ.");
+    } catch {
+      toast.error("Falha de conexão ao cancelar a NFCe.");
+    } finally {
+      setCancelandoNfce(false);
     }
   }
 
@@ -262,12 +303,13 @@ export function OrderDetailDialog({
       });
       const data = await res.json();
       if (!data.ok) {
-        const msg = data.produtosSemFiscal?.length ? `Produtos sem NCM/CFOP cadastrado: ${data.produtosSemFiscal.join(", ")}` : data.msg ?? "Erro ao emitir a NFCe.";
+        const msg = data.produtosSemFiscal?.length ? `Produtos sem dados fiscais (NCM/CFOP/CST): ${data.produtosSemFiscal.join(", ")}` : data.msg ?? "Erro ao emitir a NFCe.";
         toast.error(msg);
+        if (data.nota !== undefined) aplicarNfce(data);
         return;
       }
-      setNotaFiscal(data.nota);
-      toast.success("NFCe enviada para processamento.");
+      aplicarNfce(data);
+      toast.success(data.nota?.status === "concluido" ? "NFCe autorizada." : "NFCe enviada para processamento.");
     } finally {
       setEmitindoNfce(false);
     }
@@ -287,7 +329,7 @@ export function OrderDetailDialog({
         toast.error(data.msg ?? "Erro ao atualizar o status da NFCe.");
         return;
       }
-      setNotaFiscal(data.nota);
+      aplicarNfce(data);
       toast.success("Status da NFCe atualizado.");
     } finally {
       setAtualizandoNfce(false);
@@ -754,26 +796,41 @@ export function OrderDetailDialog({
               >
                 <XCircle size={14} /> Cancelar pedido
               </Button>
-              {nfceDisponivel &&
-                (notaFiscal && notaFiscal.status !== "erro" && notaFiscal.status !== "cancelado" ? (
-                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                    NFCe: {STATUS_NFCE_LABELS[notaFiscal.status] ?? notaFiscal.status}
-                    {notaFiscal.pdf_url && (
-                      <a href={notaFiscal.pdf_url} target="_blank" rel="noreferrer" className="text-primary underline">
-                        Ver DANFE
-                      </a>
-                    )}
-                    {notaFiscal.status === "processando" && (
-                      <Button variant="ghost" size="sm" className="h-auto cursor-pointer p-0 text-primary underline" onClick={atualizarStatusNfce} disabled={atualizandoNfce}>
-                        {atualizandoNfce ? "Atualizando…" : "Atualizar status"}
-                      </Button>
-                    )}
-                  </span>
-                ) : (
-                  <Button variant="outline" size="lg" className="cursor-pointer rounded-full font-normal" onClick={emitirNfce} disabled={emitindoNfce}>
-                    {emitindoNfce ? "Emitindo…" : "Emitir NFCe"}
-                  </Button>
-                ))}
+              {nfceDisponivel && notaFiscal && (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                  NFCe: {STATUS_NFCE_LABELS[notaFiscal.status] ?? notaFiscal.status}
+                  {notaFiscal.mensagem_erro && ["rejeitado", "denegado", "erro"].includes(notaFiscal.status) && (
+                    <span className="max-w-64 truncate text-destructive" title={notaFiscal.mensagem_erro}>
+                      ({notaFiscal.mensagem_erro})
+                    </span>
+                  )}
+                  {notaFiscal.pdf_url && (notaFiscal.status === "concluido" || notaFiscal.status === "cancelado") && (
+                    <a href={notaFiscal.pdf_url} target="_blank" rel="noreferrer" className="text-primary underline">
+                      Ver DANFE
+                    </a>
+                  )}
+                  {notaFiscal.xml_url?.startsWith("/") && notaFiscal.status === "concluido" && (
+                    <a href={notaFiscal.xml_url} className="text-primary underline">
+                      XML
+                    </a>
+                  )}
+                  {notaFiscal.status === "processando" && (
+                    <Button variant="ghost" size="sm" className="h-auto cursor-pointer p-0 text-primary underline" onClick={atualizarStatusNfce} disabled={atualizandoNfce}>
+                      {atualizandoNfce ? "Atualizando…" : "Atualizar status"}
+                    </Button>
+                  )}
+                  {acoesNfce.podeCancelar && (
+                    <Button variant="ghost" size="sm" className="h-auto cursor-pointer p-0 text-destructive underline" onClick={() => setCancelarNfceOpen(true)}>
+                      Cancelar NFCe
+                    </Button>
+                  )}
+                </span>
+              )}
+              {nfceDisponivel && acoesNfce.podeEmitir && (
+                <Button variant="outline" size="lg" className="cursor-pointer rounded-full font-normal" onClick={emitirNfce} disabled={emitindoNfce}>
+                  {emitindoNfce ? "Emitindo…" : notaFiscal ? "Emitir NFCe novamente" : "Emitir NFCe"}
+                </Button>
+              )}
               {finalizavel && (
                 <Button
                   size="lg"
@@ -788,6 +845,33 @@ export function OrderDetailDialog({
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={cancelarNfceOpen}
+        onOpenChange={(v) => {
+          setCancelarNfceOpen(v);
+          if (!v) setJustificativaNfce("");
+        }}
+        titulo="Cancelar a NFCe?"
+        descricao={
+          <span className="block space-y-3">
+            <span className="block">
+              A nota será cancelada na SEFAZ. O prazo para cancelar costuma ser de 30 minutos após a emissão — depois disso a SEFAZ recusa.
+            </span>
+            <textarea
+              value={justificativaNfce}
+              onChange={(e) => setJustificativaNfce(e.target.value)}
+              placeholder="Motivo do cancelamento (mínimo 15 caracteres)"
+              maxLength={255}
+              rows={3}
+              className="block w-full resize-none rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+          </span>
+        }
+        confirmando={cancelandoNfce}
+        textoConfirmar="Cancelar NFCe"
+        onConfirmar={cancelarNfce}
+      />
 
       <ConfirmDialog
         open={cancelarOpen}

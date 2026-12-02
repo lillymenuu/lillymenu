@@ -340,6 +340,24 @@ export async function getNotaFiscalPorPedido(pedidoId: number): Promise<NotaFisc
   return linha ?? null;
 }
 
+/** Nota do pedido, so se o pedido for da loja (as rotas recebem pedidoId do navegador). */
+export async function getNotaFiscalDaLoja(lojaId: number, pedidoId: number): Promise<NotaFiscal | null> {
+  const nota = await getNotaFiscalPorPedido(pedidoId);
+  return nota && nota.loja_id === lojaId ? nota : null;
+}
+
+/** Status de nota que ainda permite emitir de novo pro mesmo pedido. No emissor proprio a rejeitada tambem (corrige o cadastro e reenvia). */
+function statusReemitiveis(provedor: ProvedorNfceLoja): string[] {
+  return provedor === "proprio" ? ["erro", "cancelado", "rejeitado"] : ["erro", "cancelado"];
+}
+
+/** O que a tela do pedido pode oferecer pra nota atual. */
+export async function acoesNotaFiscal(lojaId: number, nota: NotaFiscal | null): Promise<{ podeEmitir: boolean; podeCancelar: boolean }> {
+  if (!nota) return { podeEmitir: true, podeCancelar: false };
+  const provedor = await getProvedorNfceLoja(lojaId);
+  return { podeEmitir: statusReemitiveis(provedor).includes(nota.status), podeCancelar: nota.status === "concluido" };
+}
+
 type ResultadoEmissao = { ok: true; nota: NotaFiscal } | { ok: false; erro: string; produtosSemFiscal?: string[] };
 type ValoresBaseNota = { loja_id: number; pedido_id: number; id_integracao: string; provedor: ProvedorNfceLoja };
 
@@ -361,11 +379,12 @@ const STATUS_MAP_FOCUSNFE: Record<string, NotaFiscal["status"]> = {
 
 /** Emite a NFCe de um pedido (botao manual no detalhe do pedido). idIntegracao/ref = pedido_id garante idempotencia. */
 export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Promise<ResultadoEmissao> {
+  const [pedido] = await db.select().from(pedidos).where(eq(pedidos.id, pedidoId)).limit(1);
+  if (!pedido || pedido.loja_id !== lojaId) return { ok: false, erro: "Pedido não encontrado." };
+
   const notaExistente = await getNotaFiscalPorPedido(pedidoId);
   const provedor = await getProvedorNfceLoja(lojaId);
-  // No emissor proprio a nota rejeitada pode ser reenviada (corrige o cadastro e emite de novo).
-  const statusReemitiveis = provedor === "proprio" ? ["erro", "cancelado", "rejeitado"] : ["erro", "cancelado"];
-  if (notaExistente && !statusReemitiveis.includes(notaExistente.status)) {
+  if (notaExistente && !statusReemitiveis(provedor).includes(notaExistente.status)) {
     return { ok: true, nota: notaExistente };
   }
 
@@ -375,9 +394,6 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
   }
 
   if (provedor === "proprio") return emitirNfceProprio(lojaId, pedidoId, dadosFiscais, notaExistente);
-
-  const [pedido] = await db.select().from(pedidos).where(eq(pedidos.id, pedidoId)).limit(1);
-  if (!pedido) return { ok: false, erro: "Pedido não encontrado." };
 
   const itensRaw = await db
     .select({
@@ -557,7 +573,7 @@ export async function atualizarStatusNotaFiscal(pedidoId: number): Promise<void>
 }
 
 export async function cancelarNotaFiscal(lojaId: number, pedidoId: number, justificativa: string): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const nota = await getNotaFiscalPorPedido(pedidoId);
+  const nota = await getNotaFiscalDaLoja(lojaId, pedidoId);
   if (!nota || nota.status !== "concluido") {
     return { ok: false, erro: "Só é possível cancelar uma nota concluída." };
   }

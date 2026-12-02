@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessaoAdmin } from "@/lib/session";
 import { temRecursoPlano } from "@/db/queries/assinatura";
-import { atualizarStatusNotaFiscal, getNotaFiscalPorPedido } from "@/db/queries/nfce";
+import { acoesNotaFiscal, atualizarStatusNotaFiscal, getNotaFiscalDaLoja } from "@/db/queries/nfce";
 
-/* Atualizacao manual de status (reconsulta GET /resumo no PlugNotas) — usado enquanto o webhook ainda nao esta registrado (exige URL publica). */
+/* Atualizacao manual de status: reconsulta o provedor que emitiu a nota (PlugNotas/Focus NFe pela API deles; emissor proprio direto na SEFAZ pela chave). */
 export async function POST(request: NextRequest) {
   const sessao = await getSessaoAdmin();
   if (!sessao) return NextResponse.json({ ok: false, msg: "Não autenticado." }, { status: 401 });
@@ -15,7 +15,9 @@ export async function POST(request: NextRequest) {
   const pedidoId = Number(body?.pedidoId);
   if (!pedidoId) return NextResponse.json({ ok: false, msg: "pedidoId inválido." }, { status: 400 });
 
+  if (!(await getNotaFiscalDaLoja(sessao.lojaId, pedidoId))) return NextResponse.json({ ok: false, msg: "Nota não encontrada." }, { status: 404 });
+
   await atualizarStatusNotaFiscal(pedidoId);
-  const nota = await getNotaFiscalPorPedido(pedidoId);
-  return NextResponse.json({ ok: true, nota });
+  const nota = await getNotaFiscalDaLoja(sessao.lojaId, pedidoId);
+  return NextResponse.json({ ok: true, nota, ...(await acoesNotaFiscal(sessao.lojaId, nota)) });
 }

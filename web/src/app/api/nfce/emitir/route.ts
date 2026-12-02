@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessaoAdmin } from "@/lib/session";
 import { temRecursoPlano } from "@/db/queries/assinatura";
-import { emitirNfceDoPedido, getNotaFiscalPorPedido } from "@/db/queries/nfce";
+import { acoesNotaFiscal, emitirNfceDoPedido, getNotaFiscalDaLoja } from "@/db/queries/nfce";
 
 export async function GET(request: NextRequest) {
   const sessao = await getSessaoAdmin();
@@ -13,8 +13,8 @@ export async function GET(request: NextRequest) {
   const pedidoId = Number(request.nextUrl.searchParams.get("pedidoId"));
   if (!pedidoId) return NextResponse.json({ ok: false, msg: "pedidoId inválido." }, { status: 400 });
 
-  const nota = await getNotaFiscalPorPedido(pedidoId);
-  return NextResponse.json({ ok: true, nota });
+  const nota = await getNotaFiscalDaLoja(sessao.lojaId, pedidoId);
+  return NextResponse.json({ ok: true, nota, ...(await acoesNotaFiscal(sessao.lojaId, nota)) });
 }
 
 export async function POST(request: NextRequest) {
@@ -30,7 +30,9 @@ export async function POST(request: NextRequest) {
 
   const resultado = await emitirNfceDoPedido(sessao.lojaId, pedidoId);
   if (!resultado.ok) {
-    return NextResponse.json({ ok: false, msg: resultado.erro, produtosSemFiscal: resultado.produtosSemFiscal }, { status: 400 });
+    // A nota pode ter sido gravada como rejeitada/erro — devolve o estado atual pra tela mostrar o motivo.
+    const nota = await getNotaFiscalDaLoja(sessao.lojaId, pedidoId);
+    return NextResponse.json({ ok: false, msg: resultado.erro, produtosSemFiscal: resultado.produtosSemFiscal, nota, ...(await acoesNotaFiscal(sessao.lojaId, nota)) }, { status: 400 });
   }
-  return NextResponse.json({ ok: true, nota: resultado.nota });
+  return NextResponse.json({ ok: true, nota: resultado.nota, ...(await acoesNotaFiscal(sessao.lojaId, resultado.nota)) });
 }

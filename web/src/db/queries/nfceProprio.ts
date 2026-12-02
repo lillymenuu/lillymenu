@@ -378,7 +378,7 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
       mensagem_erro: null,
       xml_autorizado: gerada.xml,
       xml_cancelamento: null,
-      pdf_url: `/api/nfce/danfe?pedidoId=${pedidoId}`,
+      pdf_url: null,
       xml_url: null,
       xml_cancelamento_url: null,
       atualizado_em: new Date().toISOString(),
@@ -410,12 +410,18 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
       if (nota) return { ok: true, nota };
     }
 
-    const [nota] = await db.update(notasFiscais).set({ ...resultado.patch, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
+    const [nota] = await db.update(notasFiscais).set({ ...comLinks(resultado.patch, pedidoId), atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
     if (nota.status === "rejeitado" || nota.status === "erro") return { ok: false, erro: nota.mensagem_erro ?? "Nota rejeitada pela SEFAZ." };
     return { ok: true, nota };
   }
 
   return { ok: false, erro: "Não foi possível obter um número livre para a nota." };
+}
+
+/** Nota autorizada ganha os links de DANFE/XML (gerados na hora a partir do XML guardado). */
+function comLinks(patch: Partial<NotaFiscal>, pedidoId: number): Partial<NotaFiscal> {
+  if (patch.status !== "concluido") return patch;
+  return { ...patch, pdf_url: `/api/nfce/danfe?pedidoId=${pedidoId}`, xml_url: `/api/nfce/xml?pedidoId=${pedidoId}` };
 }
 
 type Interpretado = { cStat: string; patch: Partial<NotaFiscal> };
@@ -483,7 +489,7 @@ export async function atualizarNfceProprio(pedidoId: number): Promise<NotaFiscal
   }
 
   if (Object.keys(patch).length === 0) return nota;
-  const [atualizada] = await db.update(notasFiscais).set({ ...patch, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
+  const [atualizada] = await db.update(notasFiscais).set({ ...comLinks(patch, pedidoId), atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
   return atualizada;
 }
 
@@ -511,6 +517,6 @@ export async function cancelarNfceProprio(nota: NotaFiscal, justificativa: strin
 
   const retNormalizado = retEvento!.replace(/^<retEvento(?![^>]*xmlns)/, `<retEvento xmlns="${NS_NFE}"`);
   const procEvento = `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe xmlns="${NS_NFE}" versao="1.00">${evento}${retNormalizado}</procEventoNFe>`;
-  await db.update(notasFiscais).set({ status: "cancelado", xml_cancelamento: procEvento, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, nota.pedido_id));
+  await db.update(notasFiscais).set({ status: "cancelado", xml_cancelamento: procEvento, xml_cancelamento_url: `/api/nfce/xml?pedidoId=${nota.pedido_id}&tipo=cancelamento`, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, nota.pedido_id));
   return { ok: true };
 }
