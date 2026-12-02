@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { certificadosFiscais, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
+import { certificadosFiscais, clientes, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
 import { getConfigs } from "@/db/queries/config";
 import { itensFiscaisDoPedido } from "@/db/queries/nfceItens";
 import { timestampLoja } from "@/db/queries/tempo";
@@ -18,6 +18,7 @@ import {
   xmlCancelamento,
   xmlConsultaProtocolo,
   xmlStatusServico,
+  type EnderecoDestinatario,
   type ItemNfce,
   type PagamentoNfce,
   type ResponsavelTecnico,
@@ -186,9 +187,73 @@ export function proximoNumeroAtual(dados: DadosFiscais): number {
 
 // ---------- emissao ----------
 
-type DadosPedidoNfce = { itens: ItemNfce[]; pagamentos: PagamentoNfce[]; troco: number; desconto: number; acrescimo: number; indPres: 1 | 4; destinatario: string | null; codigo: string | null };
+type DadosPedidoNfce = {
+  itens: ItemNfce[];
+  pagamentos: PagamentoNfce[];
+  troco: number;
+  desconto: number;
+  acrescimo: number;
+  indPres: 1 | 4;
+  destinatario: string | null;
+  destinatarioNome: string | null;
+  destinatarioEndereco: EnderecoDestinatario | null;
+  codigo: string | null;
+};
 
-async function montarDadosPedido(pedidoId: number, crt: 1 | 2 | 3): Promise<Resultado<{ dados: DadosPedidoNfce }> & { produtosSemFiscal?: string[] }> {
+type LojaMunicipio = { cidade: string; uf: string; ibge: string };
+
+const normalizarNome = (v: string | null | undefined) =>
+  String(v ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toUpperCase();
+
+/** Codigo IBGE do municipio do cliente: mesma cidade da loja = IBGE da loja; senao, pelo CEP no ViaCEP. */
+async function ibgeMunicipio(cidade: string, uf: string, cep: string, loja: LojaMunicipio): Promise<{ ibge: string; cidade: string; uf: string } | null> {
+  if (cidade && normalizarNome(cidade) === normalizarNome(loja.cidade) && (!uf || normalizarNome(uf) === normalizarNome(loja.uf)) && loja.ibge) {
+    return { ibge: loja.ibge, cidade: loja.cidade, uf: loja.uf };
+  }
+  if (cep.length !== 8) return null;
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const d = await res.json();
+    const ibge = String(d?.ibge ?? "");
+    return !d?.erro && ibge.length === 7 ? { ibge, cidade: String(d.localidade ?? cidade), uf: String(d.uf ?? uf) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/*
+ * Entrega em domicilio (indPres 4) exige destinatario com CPF/CNPJ e endereco (rejeicoes
+ * 787/788). Sem CPF/CNPJ no pedido ou sem endereco completo do cliente, a nota sai como
+ * venda presencial (indPres 1), que nao exige identificacao.
+ */
+async function destinatarioEntrega(clienteId: number | null, loja: LojaMunicipio): Promise<{ nome: string | null; endereco: EnderecoDestinatario } | null> {
+  if (!clienteId) return null;
+  const [c] = await db.select().from(clientes).where(eq(clientes.id, clienteId)).limit(1);
+  if (!c || !c.rua?.trim() || !c.bairro?.trim()) return null;
+  const cep = String(c.cep ?? "").replace(/\D/g, "");
+  const municipio = await ibgeMunicipio(c.cidade ?? "", c.estado ?? "", cep, loja);
+  if (!municipio) return null;
+  return {
+    nome: c.nome,
+    endereco: {
+      logradouro: c.rua,
+      numero: c.numero ?? "",
+      complemento: c.complemento,
+      bairro: c.bairro,
+      codigoMunicipio: municipio.ibge,
+      municipio: municipio.cidade,
+      uf: municipio.uf.length === 2 ? municipio.uf : loja.uf,
+      cep,
+    },
+  };
+}
+
+async function montarDadosPedido(pedidoId: number, crt: 1 | 2 | 3, loja: LojaMunicipio): Promise<Resultado<{ dados: DadosPedidoNfce }> & { produtosSemFiscal?: string[] }> {
   const [pedido] = await db.select().from(pedidos).where(eq(pedidos.id, pedidoId)).limit(1);
   if (!pedido) return { ok: false, erro: "Pedido não encontrado." };
 
@@ -256,6 +321,9 @@ async function montarDadosPedido(pedidoId: number, crt: 1 | 2 | 3): Promise<Resu
     troco = 0;
   }
 
+  const docDest = String(pedido.cpf_cnpj_nota ?? "").replace(/\D/g, "");
+  const entrega = pedido.tipo === "entrega" && (docDest.length === 11 || docDest.length === 14) ? await destinatarioEntrega(pedido.cliente_id, loja) : null;
+
   return {
     ok: true,
     dados: {
@@ -264,8 +332,10 @@ async function montarDadosPedido(pedidoId: number, crt: 1 | 2 | 3): Promise<Resu
       troco,
       desconto: diferenca < 0 ? -diferenca : 0,
       acrescimo: diferenca > 0 ? diferenca : 0,
-      indPres: pedido.tipo === "entrega" ? 4 : 1,
+      indPres: entrega ? 4 : 1,
       destinatario: pedido.cpf_cnpj_nota,
+      destinatarioNome: entrega?.nome ?? null,
+      destinatarioEndereco: entrega?.endereco ?? null,
       codigo: pedido.codigo,
     },
   };
@@ -278,7 +348,7 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
   const uf = (cfg.loja_estado ?? "").toUpperCase();
   const crt = (dadosFiscais.regime_tributario === 2 || dadosFiscais.regime_tributario === 3 ? dadosFiscais.regime_tributario : 1) as 1 | 2 | 3;
 
-  const pedidoDados = await montarDadosPedido(pedidoId, crt);
+  const pedidoDados = await montarDadosPedido(pedidoId, crt, { cidade: cfg.loja_cidade ?? "", uf, ibge: cfg.loja_codigo_ibge ?? "" });
   if (!pedidoDados.ok) return pedidoDados;
 
   const cert = await carregarCertificado(lojaId);
@@ -333,6 +403,8 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
           dataEmissao: agora,
           indPres: pedidoDados.dados.indPres,
           destinatarioCpfCnpj: pedidoDados.dados.destinatario,
+          destinatarioNome: pedidoDados.dados.destinatarioNome,
+          destinatarioEndereco: pedidoDados.dados.destinatarioEndereco,
           itens: pedidoDados.dados.itens,
           desconto: pedidoDados.dados.desconto,
           acrescimo: pedidoDados.dados.acrescimo,

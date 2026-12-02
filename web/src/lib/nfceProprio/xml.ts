@@ -14,6 +14,7 @@ import type { CertificadoA1 } from "@/lib/nfceProprio/certificado";
 export const NS_NFE = "http://www.portalfiscal.inf.br/nfe";
 export const VERSAO_APLICATIVO = "LillyMenu 1.0";
 const TEXTO_HOMOLOGACAO = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const TEXTO_HOMOLOGACAO_DEST = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
 
 // ---------- helpers de formatacao ----------
 
@@ -112,6 +113,17 @@ export type PagamentoNfce = { tPag: string; valor: number; descricao?: string };
 
 export type ResponsavelTecnico = { cnpj: string; contato: string; email: string; fone: string };
 
+export type EnderecoDestinatario = {
+  logradouro: string;
+  numero: string;
+  complemento?: string | null;
+  bairro: string;
+  codigoMunicipio: string;
+  municipio: string;
+  uf: string;
+  cep?: string | null;
+};
+
 export type DadosNfce = {
   ambiente: Ambiente;
   emitente: EmitenteNfce;
@@ -122,6 +134,9 @@ export type DadosNfce = {
   /** 1 = presencial, 4 = entrega em domicilio. */
   indPres: 1 | 4;
   destinatarioCpfCnpj?: string | null;
+  destinatarioNome?: string | null;
+  /** Endereco de entrega — obrigatorio (com CPF/CNPJ) quando indPres = 4 (rejeicoes 787/788). */
+  destinatarioEndereco?: EnderecoDestinatario | null;
   itens: ItemNfce[];
   /** Desconto total da nota (rateado entre os itens). */
   desconto: number;
@@ -300,7 +315,28 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     t("CRT", String(e.crt));
 
   const doc = so(d.destinatarioCpfCnpj);
-  const dest = doc.length === 11 ? `<dest>${t("CPF", doc)}${t("indIEDest", "9")}</dest>` : doc.length === 14 ? `<dest>${t("CNPJ", doc)}${t("indIEDest", "9")}</dest>` : "";
+  let dest = "";
+  if (doc.length === 11 || doc.length === 14) {
+    // Em homologacao o xNome do destinatario, quando informado, e obrigatoriamente o texto padrao.
+    const nome = homologacao ? TEXTO_HOMOLOGACAO_DEST : txt(d.destinatarioNome, 60);
+    const en = d.destinatarioEndereco;
+    const cepDest = so(en?.cep);
+    const enderDest = en
+      ? "<enderDest>" +
+        t("xLgr", txt(en.logradouro, 60)) +
+        t("nro", txt(en.numero || "S/N", 60)) +
+        (en.complemento ? t("xCpl", txt(en.complemento, 60)) : "") +
+        t("xBairro", txt(en.bairro, 60)) +
+        t("cMun", so(en.codigoMunicipio)) +
+        t("xMun", txt(en.municipio, 60)) +
+        t("UF", en.uf.toUpperCase()) +
+        (cepDest.length === 8 ? t("CEP", cepDest) : "") +
+        t("cPais", "1058") +
+        t("xPais", "BRASIL") +
+        "</enderDest>"
+      : "";
+    dest = `<dest>${t(doc.length === 11 ? "CPF" : "CNPJ", doc)}${nome.length >= 2 ? t("xNome", nome) : ""}${enderDest}${t("indIEDest", "9")}</dest>`;
+  }
 
   const total =
     "<total><ICMSTot>" +

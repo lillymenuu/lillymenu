@@ -802,7 +802,9 @@ export function OrderDetailDialog({
           </div>
 
           {pedido && (
-            <DialogFooter className="border-t-0 bg-transparent max-md:shrink-0">
+            // flex-wrap: com NFCe sao ate 4 botoes — sem quebrar linha, o rodape alargava o modal inteiro e cortava o conteudo a direita
+            <DialogFooter className="border-t-0 bg-transparent max-md:shrink-0 sm:flex-wrap">
+
               <Button
                 variant="outline"
                 size="lg"
