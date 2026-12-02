@@ -246,6 +246,13 @@
       "when": 1795831266601,
       "tag": "0034_combo_opcao_preco",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796227425740,
+      "tag": "0035_nfce_emissor_proprio",
+      "breakpoints": true
     }
   ]
 }

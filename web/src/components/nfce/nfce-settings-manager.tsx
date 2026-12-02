@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { DadosFiscaisLoja, CertificadoFiscal } from "@/db/queries/nfce";
+import type { DadosFiscaisLoja, ProvedorNfceLoja } from "@/db/queries/nfce";
 import { cn } from "cn";
 
 const REGIMES_TRIBUTARIOS: Record<string, string> = {
@@ -24,6 +24,10 @@ const REGIMES_ESPECIAIS: Record<string, string> = {
   "3": "Sociedade de profissionais",
   "4": "Cooperativa",
 };
+
+export type ResumoCertificado = { validade: string | null; titular: string | null };
+
+const NOMES_PROVEDOR: Record<ProvedorNfceLoja, string> = { plugnotas: "PlugNotas", focusnfe: "Focus NFe", proprio: "emissor próprio" };
 
 function FieldHint({ children }: { children: React.ReactNode }) {
   return (
@@ -56,10 +60,11 @@ export function NfceSettingsManager({
   provedorAtivo,
 }: {
   dadosIniciais: DadosFiscaisLoja | null;
-  certificadoInicial: CertificadoFiscal | null;
-  provedorAtivo: "plugnotas" | "focusnfe";
+  certificadoInicial: ResumoCertificado | null;
+  provedorAtivo: ProvedorNfceLoja;
 }) {
-  const nomeProvedor = provedorAtivo === "focusnfe" ? "Focus NFe" : "PlugNotas";
+  const proprio = provedorAtivo === "proprio";
+  const nomeProvedor = NOMES_PROVEDOR[provedorAtivo];
   const [salvando, setSalvando] = useState(false);
   const [enviandoCertificado, setEnviandoCertificado] = useState(false);
   const [status, setStatus] = useState(dadosIniciais?.status ?? null);
@@ -117,7 +122,7 @@ export function NfceSettingsManager({
       }
       setStatus("ativo");
       setErroMensagem(null);
-      toast.success(`Dados fiscais salvos e empresa cadastrada no ${nomeProvedor}.`);
+      toast.success(proprio ? "Dados fiscais salvos e conexão com a SEFAZ confirmada." : `Dados fiscais salvos e empresa cadastrada no ${nomeProvedor}.`);
     } catch {
       toast.error("Falha de conexão ao salvar dados fiscais.");
     } finally {
@@ -143,7 +148,7 @@ export function NfceSettingsManager({
       }
       setSenhaCertificado("");
       setCertificadoCadastrado(true);
-      toast.success(`Certificado cadastrado no ${nomeProvedor}.`);
+      toast.success(proprio ? "Certificado validado e guardado." : `Certificado cadastrado no ${nomeProvedor}.`);
     } catch {
       toast.error("Falha de conexão ao enviar certificado.");
     } finally {
@@ -158,11 +163,12 @@ export function NfceSettingsManager({
       <div>
         <h1 className="text-xl font-semibold">Emissão de NFC-e</h1>
         <p className="text-sm text-muted-foreground">
-          Cadastre o certificado digital e os dados fiscais da loja pra começar a emitir Nota Fiscal do Consumidor eletrônica, via {nomeProvedor}.
+          Cadastre o certificado digital e os dados fiscais da loja pra começar a emitir Nota Fiscal do Consumidor eletrônica
+          {proprio ? ", direto na SEFAZ." : `, via ${nomeProvedor}.`}
         </p>
       </div>
 
-      <StatusBanner status={status} erroMensagem={erroMensagem} ambienteProducao={ambienteProducao} nomeProvedor={nomeProvedor} />
+      <StatusBanner status={status} erroMensagem={erroMensagem} ambienteProducao={ambienteProducao} nomeProvedor={nomeProvedor} proprio={proprio} />
 
       <div className="rounded-xl border bg-card">
         {/* Passo 1 — Certificado digital */}
@@ -218,7 +224,14 @@ export function NfceSettingsManager({
                 {enviandoCertificado ? "Enviando…" : certificadoCadastrado ? "Substituir" : "Enviar certificado"}
               </Button>
             </div>
-            <FieldHint>A senha trafega só no envio — não guardamos ela, apenas o certificado fica com o {nomeProvedor}.</FieldHint>
+            {proprio ? (
+              <FieldHint>
+                O arquivo e a senha ficam guardados criptografados, usados só pra assinar as notas e se conectar à SEFAZ.
+                {certificadoInicial?.validade ? ` Certificado atual válido até ${certificadoInicial.validade.split("-").reverse().join("/")}.` : ""}
+              </FieldHint>
+            ) : (
+              <FieldHint>A senha trafega só no envio — não guardamos ela, apenas o certificado fica com o {nomeProvedor}.</FieldHint>
+            )}
           </div>
         </div>
 
@@ -346,7 +359,15 @@ export function NfceSettingsManager({
 
             <Button onClick={salvarDadosFiscais} disabled={salvando} className="w-full">
               {dadosFiscaisCompletos && status === "ativo" ? <FileCheck2 size={16} /> : null}
-              {salvando ? "Salvando…" : status === "ativo" ? `Atualizar cadastro no ${nomeProvedor}` : `Salvar e cadastrar no ${nomeProvedor}`}
+              {salvando
+                ? "Salvando…"
+                : proprio
+                  ? status === "ativo"
+                    ? "Salvar e testar conexão com a SEFAZ"
+                    : "Salvar e ativar emissão"
+                  : status === "ativo"
+                    ? `Atualizar cadastro no ${nomeProvedor}`
+                    : `Salvar e cadastrar no ${nomeProvedor}`}
             </Button>
           </div>
         </div>
@@ -360,11 +381,13 @@ function StatusBanner({
   erroMensagem,
   ambienteProducao,
   nomeProvedor,
+  proprio,
 }: {
   status: "pendente" | "ativo" | "erro" | null;
   erroMensagem: string | null;
   ambienteProducao: boolean;
   nomeProvedor: string;
+  proprio: boolean;
 }) {
   if (status === "ativo") {
     return (
@@ -373,7 +396,8 @@ function StatusBanner({
         <div>
           <div className="text-sm font-medium text-[#15803d]">Pronta pra emitir NFC-e</div>
           <p className="text-sm text-[#166534]">
-            Cadastro ativo no {nomeProvedor}, ambiente de {ambienteProducao ? "produção" : "homologação"}. Emita a nota direto no detalhe do pedido.
+            {proprio ? "Emissão direta na SEFAZ ativa" : `Cadastro ativo no ${nomeProvedor}`}, ambiente de {ambienteProducao ? "produção" : "homologação"}. Emita a nota direto
+            no detalhe do pedido.
           </p>
         </div>
       </div>

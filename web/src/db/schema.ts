@@ -1295,6 +1295,17 @@ export const produtos = pgTable(
     cfop: varchar("cfop", { length: 4 }),
     /* CST (regime normal) ou CSOSN (Simples Nacional) do ICMS — exigido pelo Focus NFe por item; o PlugNotas nao pede isso diretamente. */
     icms_situacao_tributaria: varchar("icms_situacao_tributaria", { length: 3 }),
+    /* Campos fiscais usados so pelo emissor proprio de NFC-e (lib/nfceProprio). Nulos = padrao:
+       origem 0 (nacional); PIS/COFINS CST 49 sem aliquota (Simples Nacional). Aliquota de ICMS
+       so e exigida com CST 00/20 (Regime Normal); aliquota de PIS/COFINS com CST 01/02. */
+    cest: varchar("cest", { length: 7 }),
+    origem_mercadoria: varchar("origem_mercadoria", { length: 1 }),
+    icms_aliquota: numeric("icms_aliquota", { precision: 5, scale: 2, mode: "number" }),
+    icms_reducao_base: numeric("icms_reducao_base", { precision: 5, scale: 2, mode: "number" }),
+    pis_cst: varchar("pis_cst", { length: 2 }),
+    pis_aliquota: numeric("pis_aliquota", { precision: 6, scale: 4, mode: "number" }),
+    cofins_cst: varchar("cofins_cst", { length: 2 }),
+    cofins_aliquota: numeric("cofins_aliquota", { precision: 6, scale: 4, mode: "number" }),
   },
   (t) => [
     index("produtos_fk_produtos_categoria").on(t.categoria_id),
@@ -1532,6 +1543,9 @@ export const dadosFiscaisLoja = pgTable(
     focusnfe_empresa_id: varchar("focusnfe_empresa_id", { length: 30 }),
     focusnfe_token_producao: varchar("focusnfe_token_producao", { length: 100 }),
     focusnfe_token_homologacao: varchar("focusnfe_token_homologacao", { length: 100 }),
+    /* Emissor proprio: contador de numeracao por ambiente (incremento atomico no UPDATE). Nulo = comeca em numero_inicial_nfce. */
+    proximo_numero_nfce_producao: integer("proximo_numero_nfce_producao"),
+    proximo_numero_nfce_homologacao: integer("proximo_numero_nfce_homologacao"),
     status: text("status").$type<"pendente" | "ativo" | "erro">().notNull().default("pendente"),
     erro_mensagem: text("erro_mensagem"),
     criado_em: timestamp("criado_em", { mode: "string" }).notNull().defaultNow(),
@@ -1542,14 +1556,18 @@ export const dadosFiscaisLoja = pgTable(
   ]
 );
 
-/* Certificado digital A1 da loja — a senha nunca e persistida aqui, so trafega em transito pro provedor ativo (PlugNotas ou Focus NFe). No PlugNotas fica um id referenciavel (plugnotas_certificado_id); no Focus NFe o certificado vai embutido direto no cadastro da empresa, sem id proprio — essa linha so marca "certificado ja enviado" nesse caso. */
+/* Certificado digital A1 da loja. PlugNotas/Focus NFe: o arquivo e a senha so trafegam em transito pro provedor — no PlugNotas fica um id referenciavel (plugnotas_certificado_id); no Focus NFe o certificado vai embutido no cadastro da empresa, sem id proprio, e essa linha so marca "certificado ja enviado". Emissor proprio ("proprio"): o .pfx e a senha ficam AQUI, cifrados com AES-256-GCM (lib/nfceProprio/cripto.ts, chave na env NFCE_CERT_KEY). */
 export const certificadosFiscais = pgTable(
   "certificados_fiscais",
   {
     id: integer("id").generatedByDefaultAsIdentity().notNull().primaryKey(),
     loja_id: integer("loja_id").notNull(),
-    provedor: text("provedor").$type<"plugnotas" | "focusnfe">().notNull().default("plugnotas"),
+    provedor: text("provedor").$type<"plugnotas" | "focusnfe" | "proprio">().notNull().default("plugnotas"),
     plugnotas_certificado_id: varchar("plugnotas_certificado_id", { length: 60 }),
+    pfx_cifrado: text("pfx_cifrado"),
+    senha_cifrada: text("senha_cifrada"),
+    cnpj: varchar("cnpj", { length: 14 }),
+    titular: varchar("titular", { length: 200 }),
     validade: date("validade", { mode: "string" }),
     status: text("status").$type<"ativo" | "vencido" | "erro">().notNull().default("ativo"),
     criado_em: timestamp("criado_em", { mode: "string" }).notNull().defaultNow(),
@@ -1578,6 +1596,11 @@ export const notasFiscais = pgTable(
     xml_url: varchar("xml_url", { length: 255 }),
     pdf_url: varchar("pdf_url", { length: 255 }),
     xml_cancelamento_url: varchar("xml_cancelamento_url", { length: 255 }),
+    /* Quem emitiu esta nota — o provedor pode mudar por loja depois, e consulta/cancelamento tem que ir pro mesmo. Nulo = nota antiga (usa o provedor global). */
+    provedor: text("provedor").$type<"plugnotas" | "focusnfe" | "proprio">(),
+    /* Emissor proprio: XML autorizado (nfeProc) e do evento de cancelamento (procEventoNFe), guardados no banco (bucket R2 e publico, e o XML pode ter CPF do cliente). Guarda obrigatoria: 5 anos. */
+    xml_autorizado: text("xml_autorizado"),
+    xml_cancelamento: text("xml_cancelamento"),
     criado_em: timestamp("criado_em", { mode: "string" }).notNull().defaultNow(),
     atualizado_em: timestamp("atualizado_em", { mode: "string" }),
   },

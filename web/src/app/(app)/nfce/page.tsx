@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { getSessaoAdmin } from "@/lib/session";
 import { temRecursoPlano } from "@/db/queries/assinatura";
-import { getDadosFiscaisLoja, getCertificadoFiscal, getProvedorNfceAtivo } from "@/db/queries/nfce";
+import { getDadosFiscaisLoja, getCertificadoFiscal, getProvedorNfceLoja, type ProvedorNfceLoja } from "@/db/queries/nfce";
+import { proximoNumeroAtual } from "@/db/queries/nfceProprio";
+import type { ResumoCertificado } from "@/components/nfce/nfce-settings-manager";
 import { NfceSettingsManager } from "@/components/nfce/nfce-settings-manager";
 import { exigirRecurso } from "@/lib/acessoRecurso";
 
@@ -17,11 +19,19 @@ export default async function NfcePage() {
   if (!disponivel) redirect("/settings");
 
   let dadosIniciais: Awaited<ReturnType<typeof getDadosFiscaisLoja>> = null;
-  let certificadoInicial: Awaited<ReturnType<typeof getCertificadoFiscal>> = null;
-  let provedorAtivo: Awaited<ReturnType<typeof getProvedorNfceAtivo>> = "plugnotas";
+  let certificadoInicial: ResumoCertificado | null = null;
+  let provedorAtivo: ProvedorNfceLoja = "plugnotas";
   let erro: string | null = null;
   try {
-    [dadosIniciais, certificadoInicial, provedorAtivo] = await Promise.all([getDadosFiscaisLoja(sessao.lojaId), getCertificadoFiscal(sessao.lojaId), getProvedorNfceAtivo()]);
+    const [dados, certificado, provedor] = await Promise.all([getDadosFiscaisLoja(sessao.lojaId), getCertificadoFiscal(sessao.lojaId), getProvedorNfceLoja(sessao.lojaId)]);
+    provedorAtivo = provedor;
+    // No emissor proprio a tela mostra o contador real do ambiente atual.
+    dadosIniciais = dados && provedor === "proprio" ? { ...dados, numero_inicial_nfce: proximoNumeroAtual(dados) } : dados;
+    // So um resumo vai pro navegador: a linha do certificado tem o .pfx e a senha (cifrados) no emissor proprio.
+    // Certificado enviado a outro provedor nao serve pro emissor proprio (la o arquivo nao ficou guardado).
+    if (certificado && (provedor !== "proprio" || certificado.provedor === "proprio")) {
+      certificadoInicial = { validade: certificado.validade, titular: certificado.titular };
+    }
   } catch {
     erro = "Erro ao carregar os dados fiscais da loja.";
   }

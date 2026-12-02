@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { configuracoes, dadosFiscaisLoja, certificadosFiscais, notasFiscais, pedidos, pedidoItens, pedidoPagamentos, produtos } from "@/db/schema";
+import { configuracoes, dadosFiscaisLoja, certificadosFiscais, lojas, notasFiscais, pedidos, pedidoItens, pedidoPagamentos, produtos } from "@/db/schema";
 import { getConfig, getConfigs } from "@/db/queries/config";
 import { dataNoFuso, fusoLoja, timestampLoja } from "@/db/queries/tempo";
 import {
@@ -14,13 +14,19 @@ import {
   type EnderecoFiscal,
 } from "@/db/queries/plugnotas";
 import { fnCriarEmpresa, fnAtualizarEmpresa, fnEmitirNfce, fnConsultarNfce, fnCancelarNfce, type EnderecoFiscalFn, type DadosEmpresaFocusNfe } from "@/db/queries/focusnfe";
+import { ativarEmissorProprio, atualizarNfceProprio, cancelarNfceProprio, emitirNfceProprio, salvarCertificadoProprio } from "@/db/queries/nfceProprio";
 
 /*
  * Orquestra o modulo NFCe: cadastro fiscal da loja, upload de certificado,
- * emissao a partir de um pedido e atualizacao de status. Suporta DOIS
- * provedores (PlugNotas e Focus NFe) por tras de uma unica configuracao
- * global (nfce_provedor_ativo, nao e por loja — ver getProvedorNfceAtivo).
- * Ver db/queries/plugnotas.ts e db/queries/focusnfe.ts pros clientes HTTP.
+ * emissao a partir de um pedido e atualizacao de status. Provedores:
+ *  - PlugNotas e Focus NFe: escolhidos por uma configuracao GLOBAL
+ *    (nfce_provedor_ativo — ver getProvedorNfceAtivo). Clientes HTTP em
+ *    db/queries/plugnotas.ts e db/queries/focusnfe.ts.
+ *  - Emissor proprio (direto na SEFAZ, db/queries/nfceProprio.ts): ativado POR
+ *    LOJA (config "nfce_provedor" = "proprio"), porque so atende algumas UFs.
+ *    A loja com ele ativo ignora o provedor global (getProvedorNfceLoja).
+ * Cada nota guarda o provedor que a emitiu (notas_fiscais.provedor): consulta e
+ * cancelamento vao sempre pro mesmo, mesmo que a loja troque depois.
  */
 
 const CHAVE_POR_MEIO_PAGAMENTO: Record<string, string> = {
@@ -33,6 +39,7 @@ const CHAVE_POR_MEIO_PAGAMENTO: Record<string, string> = {
 };
 
 export type ProvedorNfce = "plugnotas" | "focusnfe";
+export type ProvedorNfceLoja = ProvedorNfce | "proprio";
 
 export async function getProvedorNfceAtivo(): Promise<ProvedorNfce> {
   const valor = await getConfig(0, "nfce_provedor_ativo", "plugnotas");
@@ -44,6 +51,44 @@ export async function salvarProvedorNfceAtivo(provedor: ProvedorNfce): Promise<v
     .insert(configuracoes)
     .values({ loja_id: 0, chave: "nfce_provedor_ativo", valor: provedor })
     .onConflictDoUpdate({ target: [configuracoes.loja_id, configuracoes.chave], set: { valor: provedor } });
+}
+
+/** Provedor efetivo da loja: emissor proprio se ativado pra ela, senao o global. */
+export async function getProvedorNfceLoja(lojaId: number): Promise<ProvedorNfceLoja> {
+  const [porLoja, global] = await Promise.all([getConfig(lojaId, "nfce_provedor", ""), getProvedorNfceAtivo()]);
+  return porLoja === "proprio" ? "proprio" : global;
+}
+
+export async function salvarEmissorProprioLoja(lojaId: number, ativo: boolean): Promise<void> {
+  const valor = ativo ? "proprio" : "";
+  await db
+    .insert(configuracoes)
+    .values({ loja_id: lojaId, chave: "nfce_provedor", valor })
+    .onConflictDoUpdate({ target: [configuracoes.loja_id, configuracoes.chave], set: { valor } });
+  // Os dados fiscais continuam, mas o cadastro precisa ser refeito no provedor novo.
+  await db.update(dadosFiscaisLoja).set({ status: "pendente", erro_mensagem: null }).where(eq(dadosFiscaisLoja.loja_id, lojaId));
+}
+
+export type LojaEmissorProprio = { id: number; nome: string; uf: string; ativo: boolean; statusFiscal: DadosFiscaisLoja["status"] | null };
+
+/** Lojas que podem usar o emissor proprio (UF atendida) e as que ja usam (mesmo fora da UF), pro painel superadmin. */
+export async function listarLojasEmissorProprio(ufsSuportadas: string[]): Promise<LojaEmissorProprio[]> {
+  const [listaLojas, cfgs, fiscais] = await Promise.all([
+    db.select({ id: lojas.id, nome: lojas.nome }).from(lojas),
+    db.select({ lojaId: configuracoes.loja_id, chave: configuracoes.chave, valor: configuracoes.valor }).from(configuracoes).where(inArray(configuracoes.chave, ["loja_estado", "nfce_provedor"])),
+    db.select({ lojaId: dadosFiscaisLoja.loja_id, status: dadosFiscaisLoja.status }).from(dadosFiscaisLoja),
+  ]);
+  const uf = new Map<number, string>();
+  const proprio = new Set<number>();
+  for (const c of cfgs) {
+    if (c.chave === "loja_estado") uf.set(c.lojaId, String(c.valor ?? "").toUpperCase());
+    if (c.chave === "nfce_provedor" && c.valor === "proprio") proprio.add(c.lojaId);
+  }
+  const statusFiscal = new Map(fiscais.map((f) => [f.lojaId, f.status]));
+  return listaLojas
+    .filter((l) => proprio.has(l.id) || ufsSuportadas.includes(uf.get(l.id) ?? ""))
+    .map((l) => ({ id: l.id, nome: l.nome ?? `Loja ${l.id}`, uf: uf.get(l.id) ?? "", ativo: proprio.has(l.id), statusFiscal: statusFiscal.get(l.id) ?? null }))
+    .sort((x, y) => Number(y.ativo) - Number(x.ativo) || x.nome.localeCompare(y.nome));
 }
 
 export type DadosFiscaisLoja = typeof dadosFiscaisLoja.$inferSelect;
@@ -109,6 +154,12 @@ export async function salvarDadosFiscaisLoja(lojaId: number, input: SalvarDadosF
     numeracao_automatica: input.numeracaoAutomatica,
     id_codigo_seguranca_contribuinte: input.idCodigoSegurancaContribuinte,
     codigo_seguranca_contribuinte: input.codigoSegurancaContribuinte,
+    // Emissor proprio: o campo "Proximo numero" da tela e o contador do ambiente escolhido.
+    ...((await getProvedorNfceLoja(lojaId)) === "proprio"
+      ? input.ambienteProducao
+        ? { proximo_numero_nfce_producao: input.numeroInicialNfce }
+        : { proximo_numero_nfce_homologacao: input.numeroInicialNfce }
+      : {}),
     status: "pendente",
   });
 
@@ -122,7 +173,15 @@ export async function salvarCertificadoFiscal(
   nomeArquivo: string,
   senha: string
 ): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const provedor = await getProvedorNfceAtivo();
+  const provedor = await getProvedorNfceLoja(lojaId);
+
+  if (provedor === "proprio") {
+    const resultado = await salvarCertificadoProprio(lojaId, arquivo, senha);
+    if (!resultado.ok) return resultado;
+    // Se os dados fiscais ja estavam preenchidos, ja tenta ativar com o certificado novo.
+    if (await getDadosFiscaisLoja(lojaId)) await cadastrarEmpresaFiscal(lojaId);
+    return { ok: true };
+  }
 
   if (provedor === "focusnfe") {
     const resultado = await cadastrarEmpresaFiscal(lojaId, { certificadoBase64: arquivo.toString("base64"), senhaCertificado: senha });
@@ -147,7 +206,7 @@ type MarcarErro = (erro: string) => Promise<{ ok: false; erro: string }>;
 
 /** Cadastra (ou re-cadastra) a loja como empresa no provedor ativo, usando certificado e dados fiscais ja salvos. `certificadoOverride` so e usado pelo fluxo do Focus NFe (ver salvarCertificadoFiscal). */
 export async function cadastrarEmpresaFiscal(lojaId: number, certificadoOverride?: CertificadoEmbutido): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const provedor = await getProvedorNfceAtivo();
+  const provedor = await getProvedorNfceLoja(lojaId);
   const [dadosFiscais, cfg] = await Promise.all([
     getDadosFiscaisLoja(lojaId),
     getConfigs(lojaId, ["loja_cnpj", "loja_email", "loja_rua", "loja_numero", "loja_bairro", "loja_cidade", "loja_estado", "loja_cep", "loja_codigo_ibge", "nome_loja"]),
@@ -163,6 +222,12 @@ export async function cadastrarEmpresaFiscal(lojaId: number, certificadoOverride
   if (!cfg.loja_cnpj) return marcarErro("CNPJ da loja não cadastrado em Configurações.");
   if (!cfg.loja_codigo_ibge) return marcarErro("Código IBGE do município não cadastrado (use o CEP pra preencher automaticamente).");
 
+  if (provedor === "proprio") {
+    const resultado = await ativarEmissorProprio(lojaId, dadosFiscais, cfg);
+    if (!resultado.ok) return marcarErro(resultado.erro);
+    await upsertDadosFiscaisLoja(lojaId, { status: "ativo", erro_mensagem: null });
+    return { ok: true };
+  }
   if (provedor === "focusnfe") return cadastrarEmpresaFocusNfe(lojaId, dadosFiscais, cfg, certificadoOverride, marcarErro);
   return cadastrarEmpresaPlugNotas(lojaId, dadosFiscais, cfg, marcarErro);
 }
@@ -276,11 +341,11 @@ export async function getNotaFiscalPorPedido(pedidoId: number): Promise<NotaFisc
 }
 
 type ResultadoEmissao = { ok: true; nota: NotaFiscal } | { ok: false; erro: string; produtosSemFiscal?: string[] };
-type ValoresBaseNota = { loja_id: number; pedido_id: number; id_integracao: string };
+type ValoresBaseNota = { loja_id: number; pedido_id: number; id_integracao: string; provedor: ProvedorNfceLoja };
 
 async function registrarErroNota(notaExistente: NotaFiscal | null, valoresBase: ValoresBaseNota, erro: string): Promise<void> {
   if (notaExistente) {
-    await db.update(notasFiscais).set({ status: "erro", mensagem_erro: erro, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, notaExistente.pedido_id));
+    await db.update(notasFiscais).set({ status: "erro", mensagem_erro: erro, provedor: valoresBase.provedor, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, notaExistente.pedido_id));
   } else {
     await db.insert(notasFiscais).values({ ...valoresBase, criado_em: await timestampLoja(valoresBase.loja_id), status: "erro", mensagem_erro: erro });
   }
@@ -297,15 +362,19 @@ const STATUS_MAP_FOCUSNFE: Record<string, NotaFiscal["status"]> = {
 /** Emite a NFCe de um pedido (botao manual no detalhe do pedido). idIntegracao/ref = pedido_id garante idempotencia. */
 export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Promise<ResultadoEmissao> {
   const notaExistente = await getNotaFiscalPorPedido(pedidoId);
-  if (notaExistente && notaExistente.status !== "erro" && notaExistente.status !== "cancelado") {
+  const provedor = await getProvedorNfceLoja(lojaId);
+  // No emissor proprio a nota rejeitada pode ser reenviada (corrige o cadastro e emite de novo).
+  const statusReemitiveis = provedor === "proprio" ? ["erro", "cancelado", "rejeitado"] : ["erro", "cancelado"];
+  if (notaExistente && !statusReemitiveis.includes(notaExistente.status)) {
     return { ok: true, nota: notaExistente };
   }
 
-  const provedor = await getProvedorNfceAtivo();
   const dadosFiscais = await getDadosFiscaisLoja(lojaId);
   if (!dadosFiscais || dadosFiscais.status !== "ativo") {
     return { ok: false, erro: "Cadastro fiscal da loja ainda não está ativo." };
   }
+
+  if (provedor === "proprio") return emitirNfceProprio(lojaId, pedidoId, dadosFiscais, notaExistente);
 
   const [pedido] = await db.select().from(pedidos).where(eq(pedidos.id, pedidoId)).limit(1);
   if (!pedido) return { ok: false, erro: "Pedido não encontrado." };
@@ -333,7 +402,7 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
   const pagamentos = pagamentosRaw.map((p) => ({ meio: CHAVE_POR_MEIO_PAGAMENTO[p.forma] ?? "99", valor: p.valor }));
   const cfg = await getConfigs(lojaId, ["loja_cnpj"]);
   const idIntegracao = String(pedidoId);
-  const valoresBase: ValoresBaseNota = { loja_id: lojaId, pedido_id: pedidoId, id_integracao: idIntegracao };
+  const valoresBase: ValoresBaseNota = { loja_id: lojaId, pedido_id: pedidoId, id_integracao: idIntegracao, provedor };
 
   if (provedor === "focusnfe") {
     const token = dadosFiscais.ambiente_producao ? dadosFiscais.focusnfe_token_producao : dadosFiscais.focusnfe_token_homologacao;
@@ -368,6 +437,7 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
 
     const r = resultado.dados;
     const patch = {
+      provedor,
       status: STATUS_MAP_FOCUSNFE[r.status] ?? "erro",
       numero: r.numero ?? null,
       serie: r.serie ?? null,
@@ -413,7 +483,7 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
   const [nota] = notaExistente
     ? await db
         .update(notasFiscais)
-        .set({ status: "processando", protocolo: resultado.dados.protocol, mensagem_erro: null, atualizado_em: new Date().toISOString() })
+        .set({ status: "processando", provedor, protocolo: resultado.dados.protocol, mensagem_erro: null, atualizado_em: new Date().toISOString() })
         .where(eq(notasFiscais.pedido_id, pedidoId))
         .returning()
     : await db.insert(notasFiscais).values({ ...valoresBase, criado_em: await timestampLoja(valoresBase.loja_id), status: "processando", protocolo: resultado.dados.protocol }).returning();
@@ -426,7 +496,11 @@ export async function atualizarStatusNotaFiscal(pedidoId: number): Promise<void>
   const nota = await getNotaFiscalPorPedido(pedidoId);
   if (!nota) return;
 
-  const provedor = await getProvedorNfceAtivo();
+  const provedor = nota.provedor ?? (await getProvedorNfceAtivo());
+  if (provedor === "proprio") {
+    await atualizarNfceProprio(pedidoId);
+    return;
+  }
   const dadosFiscais = await getDadosFiscaisLoja(nota.loja_id);
   const producao = dadosFiscais?.ambiente_producao ?? false;
 
@@ -488,7 +562,8 @@ export async function cancelarNotaFiscal(lojaId: number, pedidoId: number, justi
     return { ok: false, erro: "Só é possível cancelar uma nota concluída." };
   }
 
-  const provedor = await getProvedorNfceAtivo();
+  const provedor = nota.provedor ?? (await getProvedorNfceAtivo());
+  if (provedor === "proprio") return cancelarNfceProprio(nota, justificativa);
   const dadosFiscais = await getDadosFiscaisLoja(lojaId);
   const producao = dadosFiscais?.ambiente_producao ?? false;
 

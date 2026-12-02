@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessaoSuperadmin } from "@/lib/session";
-import { getProvedorNfceAtivo, salvarProvedorNfceAtivo, type ProvedorNfce } from "@/db/queries/nfce";
+import { getProvedorNfceAtivo, salvarEmissorProprioLoja, salvarProvedorNfceAtivo, type ProvedorNfce } from "@/db/queries/nfce";
 
 function statusCredenciais() {
   return {
@@ -25,6 +25,13 @@ export async function POST(request: Request) {
   if (!sessao) return NextResponse.json({ ok: false, msg: "Não autenticado." }, { status: 401 });
 
   const body = await request.json().catch(() => null);
+
+  // Liga/desliga o emissor proprio de UMA loja (nao mexe no provedor global).
+  if (body && typeof body.lojaId === "number" && typeof body.emissorProprio === "boolean") {
+    await salvarEmissorProprioLoja(body.lojaId, body.emissorProprio);
+    return NextResponse.json({ ok: true });
+  }
+
   const provedor = body?.provedor as ProvedorNfce;
   if (provedor !== "plugnotas" && provedor !== "focusnfe") {
     return NextResponse.json({ ok: false, msg: "Provedor inválido." }, { status: 400 });

@@ -4,20 +4,58 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
+import type { LojaEmissorProprio } from "@/db/queries/nfce";
 
 type ProvedorNfce = "plugnotas" | "focusnfe";
 
-type StatusCredenciais = Record<ProvedorNfce, { label: string; ok: boolean }[]>;
+type StatusCredenciais = Record<ProvedorNfce | "proprio", { label: string; ok: boolean }[]>;
+
+const STATUS_FISCAL: Record<string, string> = { ativo: "Emitindo", pendente: "Cadastro pendente", erro: "Cadastro com erro" };
 
 const PROVEDORES: { id: ProvedorNfce; nome: string; descricao: string; docs: string }[] = [
   { id: "plugnotas", nome: "PlugNotas", descricao: "Conta única da Lilly Menu; cada loja é cadastrada lá como \"empresa\". Emissão assíncrona (webhook/consulta).", docs: "docs.plugnotas.com.br" },
   { id: "focusnfe", nome: "Focus NFe", descricao: "Cada loja ganha seu próprio token ao ser cadastrada. Emissão síncrona — status final já vem na resposta.", docs: "doc.focusnfe.com.br" },
 ];
 
-export function SaIntegracoesNfce({ provedorInicial, credenciais }: { provedorInicial: ProvedorNfce; credenciais: StatusCredenciais }) {
+export function SaIntegracoesNfce({
+  provedorInicial,
+  credenciais,
+  lojasProprio,
+  ufsProprio,
+}: {
+  provedorInicial: ProvedorNfce;
+  credenciais: StatusCredenciais;
+  lojasProprio: LojaEmissorProprio[];
+  ufsProprio: string[];
+}) {
   const [provedorAtivo, setProvedorAtivo] = useState(provedorInicial);
   const [salvando, setSalvando] = useState<ProvedorNfce | null>(null);
+  const [lojas, setLojas] = useState(lojasProprio);
+  const [salvandoLoja, setSalvandoLoja] = useState<number | null>(null);
+
+  async function alternarEmissorProprio(loja: LojaEmissorProprio, ativo: boolean) {
+    setSalvandoLoja(loja.id);
+    try {
+      const resp = await fetch("/api/superadmin/integracoes-nfce", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lojaId: loja.id, emissorProprio: ativo }),
+      });
+      const data = await resp.json();
+      if (!data.ok) {
+        toast.error(data.msg || "Erro ao alterar a loja.");
+        return;
+      }
+      setLojas((atual) => atual.map((l) => (l.id === loja.id ? { ...l, ativo, statusFiscal: l.statusFiscal ? "pendente" : null } : l)));
+      toast.success(ativo ? `${loja.nome} passa a emitir pelo emissor próprio — a loja precisa reenviar o certificado e salvar os dados fiscais.` : `${loja.nome} voltou para o provedor global.`);
+    } catch {
+      toast.error("Falha de conexão ao alterar a loja.");
+    } finally {
+      setSalvandoLoja(null);
+    }
+  }
 
   async function ativar(provedor: ProvedorNfce) {
     if (provedor === provedorAtivo) return;
@@ -89,6 +127,42 @@ export function SaIntegracoesNfce({ provedorInicial, credenciais }: { provedorIn
             </div>
           );
         })}
+      </div>
+
+      <div className="space-y-3 border-t pt-6">
+        <div>
+          <h2 className="font-medium">Emissor próprio (direto na SEFAZ)</h2>
+          <p className="text-sm text-muted-foreground">
+            Emite sem intermediário, ligado loja por loja — a loja ligada aqui ignora o provedor global acima. Atende por enquanto: {ufsProprio.join(", ")}. Ao ligar,
+            a loja precisa reenviar o certificado A1 e salvar os dados fiscais em NFC-e (comece em homologação).
+          </p>
+          <div className="flex flex-wrap gap-4 pt-2 text-xs">
+            {credenciais.proprio.map((c) => (
+              <span key={c.label} className={c.ok ? "text-foreground" : "text-muted-foreground"}>
+                {c.ok ? "✓" : "✗"} {c.label} {c.ok ? "configurado" : "ausente"}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {lojas.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">Nenhuma loja cadastrada em {ufsProprio.join(", ")}.</p>
+        ) : (
+          <div className="divide-y rounded-xl border">
+            {lojas.map((loja) => (
+              <div key={loja.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">{loja.nome}</div>
+                  <div className="text-xs text-muted-foreground">
+                    #{loja.id} · {loja.uf || "UF não informada"}
+                    {loja.ativo && ` · ${loja.statusFiscal ? STATUS_FISCAL[loja.statusFiscal] : "Sem dados fiscais"}`}
+                  </div>
+                </div>
+                <Switch checked={loja.ativo} disabled={salvandoLoja !== null} onCheckedChange={(v) => alternarEmissorProprio(loja, v)} aria-label={`Emissor próprio para ${loja.nome}`} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <p className="text-xs text-muted-foreground">
