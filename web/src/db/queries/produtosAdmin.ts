@@ -1,4 +1,5 @@
 import "server-only";
+import type { ProdutoFiscalExtra } from "@/lib/produtoFiscal";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { produtos, categorias, estoque, estoqueGrupoMembros, produtoVariacoes, produtoOpcoesGrupos, produtoOpcoesItens, configuracoes } from "@/db/schema";
@@ -29,6 +30,7 @@ export type ProdutoAdmin = {
   ncm: string | null;
   cfop: string | null;
   icmsSituacaoTributaria: string | null;
+  fiscal: ProdutoFiscalExtra;
   precoBase: number | null;
   preco: number;
   ativo: boolean | null;
@@ -75,6 +77,14 @@ export async function listarProdutosAdmin(lojaId: number): Promise<ProdutoAdmin[
       ncm: produtos.ncm,
       cfop: produtos.cfop,
       icmsSituacaoTributaria: produtos.icms_situacao_tributaria,
+      fCest: produtos.cest,
+      fOrigem: produtos.origem_mercadoria,
+      fIcmsAliquota: produtos.icms_aliquota,
+      fIcmsReducaoBase: produtos.icms_reducao_base,
+      fPisCst: produtos.pis_cst,
+      fPisAliquota: produtos.pis_aliquota,
+      fCofinsCst: produtos.cofins_cst,
+      fCofinsAliquota: produtos.cofins_aliquota,
       precoBase: produtos.preco,
       preco: precoExpr,
       ativo: produtos.ativo,
@@ -117,7 +127,18 @@ export async function listarProdutosAdmin(lojaId: number): Promise<ProdutoAdmin[
         diasSemana = [];
       }
     }
-    return { ...l, preco: Number(l.preco), diasSemana };
+    const { fCest, fOrigem, fIcmsAliquota, fIcmsReducaoBase, fPisCst, fPisAliquota, fCofinsCst, fCofinsAliquota, ...resto } = l;
+    const fiscal: ProdutoFiscalExtra = {
+      cest: fCest,
+      origem: fOrigem,
+      icmsAliquota: fIcmsAliquota,
+      icmsReducaoBase: fIcmsReducaoBase,
+      pisCst: fPisCst,
+      pisAliquota: fPisAliquota,
+      cofinsCst: fCofinsCst,
+      cofinsAliquota: fCofinsAliquota,
+    };
+    return { ...resto, fiscal, preco: Number(l.preco), diasSemana };
   });
 }
 
@@ -233,6 +254,8 @@ export type SalvarProdutoInput = {
   ncm?: string;
   cfop?: string;
   icmsSituacaoTributaria?: string;
+  /** Campos fiscais do emissor proprio (ja normalizados). undefined = nao mexe. */
+  fiscal?: ProdutoFiscalExtra;
   preco: number;
   categoriaId?: number | null;
   descricao?: string;
@@ -291,6 +314,18 @@ export async function salvarProduto(lojaId: number, input: SalvarProdutoInput): 
     ncm,
     cfop,
     icms_situacao_tributaria: icmsSituacaoTributaria,
+    ...(input.fiscal
+      ? {
+          cest: input.fiscal.cest,
+          origem_mercadoria: input.fiscal.origem,
+          icms_aliquota: input.fiscal.icmsAliquota,
+          icms_reducao_base: input.fiscal.icmsReducaoBase,
+          pis_cst: input.fiscal.pisCst,
+          pis_aliquota: input.fiscal.pisAliquota,
+          cofins_cst: input.fiscal.cofinsCst,
+          cofins_aliquota: input.fiscal.cofinsAliquota,
+        }
+      : {}),
     preco,
     categoria_id: categoriaId,
     ativo: Boolean(input.ativo),

@@ -50,6 +50,25 @@ import { ConfirmDialog } from "@/components/ordermanager/confirm-dialog";
 import { ProdutoComplementosAba } from "@/components/complementos/produto-complementos-aba";
 import type { Categoria, Produto, ProdutoVariacaoItem, ProdutoGrupoOpcoes, ProdutoVariacoesDetalheResposta } from "@/lib/produtos";
 import { PRODUTO_IMAGEM_PADRAO } from "@/lib/produtoImagem";
+import { ORIGENS_MERCADORIA, type ProdutoFiscalExtra } from "@/lib/produtoFiscal";
+
+type FiscalForm = Record<keyof ProdutoFiscalExtra, string>;
+const FISCAL_FORM_VAZIO: FiscalForm = { cest: "", origem: "", icmsAliquota: "", icmsReducaoBase: "", pisCst: "", pisAliquota: "", cofinsCst: "", cofinsAliquota: "" };
+
+function fiscalParaForm(f: ProdutoFiscalExtra | undefined): FiscalForm {
+  if (!f) return FISCAL_FORM_VAZIO;
+  const num = (v: number | null) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
+  return {
+    cest: f.cest ?? "",
+    origem: f.origem ?? "",
+    icmsAliquota: num(f.icmsAliquota),
+    icmsReducaoBase: num(f.icmsReducaoBase),
+    pisCst: f.pisCst ?? "",
+    pisAliquota: num(f.pisAliquota),
+    cofinsCst: f.cofinsCst ?? "",
+    cofinsAliquota: num(f.cofinsAliquota),
+  };
+}
 
 const DIAS_LABEL: Record<string, string> = {
   dom: "Dom",
@@ -96,6 +115,7 @@ export function ProdutoFormDialog({
   const [ncm, setNcm] = useState("");
   const [cfop, setCfop] = useState("");
   const [icmsSituacaoTributaria, setIcmsSituacaoTributaria] = useState("");
+  const [fiscal, setFiscal] = useState<FiscalForm>(FISCAL_FORM_VAZIO);
   const [descricao, setDescricao] = useState("");
   const [categoriaId, setCategoriaId] = useState<string>("");
   const [apenasAgendamento, setApenasAgendamento] = useState(false);
@@ -164,6 +184,7 @@ export function ProdutoFormDialog({
       setNcm(produto.ncm ?? "");
       setCfop(produto.cfop ?? "");
       setIcmsSituacaoTributaria(produto.icms_situacao_tributaria ?? "");
+      setFiscal(fiscalParaForm(produto.fiscal));
       setDescricao(produto.descricao ?? "");
       setCategoriaId(produto.categoria_id ? String(produto.categoria_id) : "");
       setApenasAgendamento(produto.apenas_agendamento === 1);
@@ -229,6 +250,7 @@ export function ProdutoFormDialog({
       setNcm("");
       setCfop("");
       setIcmsSituacaoTributaria("");
+      setFiscal(FISCAL_FORM_VAZIO);
       setDescricao("");
       setCategoriaId(categoriaPadrao ? String(categoriaPadrao) : "");
       setApenasAgendamento(false);
@@ -313,6 +335,7 @@ export function ProdutoFormDialog({
         ncm: ncm.trim(),
         cfop: cfop.trim(),
         icms_situacao_tributaria: icmsSituacaoTributaria.trim(),
+        fiscal,
         preco_promocional: promoAtiva && precoPromocional ? parseFloat(precoPromocional.replace(",", ".")) : "",
         preco_custo: precoCusto ? parseFloat(precoCusto.replace(",", ".")) : "",
         promo_desativado: promoAtiva ? 0 : 1,
@@ -591,6 +614,70 @@ export function ProdutoFormDialog({
                     />
                   </div>
                 </div>
+
+                <details className="group rounded-2xl border px-4 py-3" open={Object.values(fiscal).some(Boolean)}>
+                  <summary className="cursor-pointer list-none text-sm font-medium marker:content-none [&::-webkit-details-marker]:hidden">
+                    Mais dados fiscais (NFCe) <span className="font-normal text-muted-foreground">— CEST, origem e alíquotas do Regime Normal</span>
+                  </summary>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Empresas do Simples Nacional normalmente podem deixar em branco (origem nacional, PIS/COFINS 49). No Regime Normal, preencha conforme o seu
+                    contador: alíquota de ICMS é exigida com CST 00/20, e a de PIS/COFINS com CST 01/02.
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="p-cest">CEST</Label>
+                      <Input
+                        id="p-cest"
+                        value={fiscal.cest}
+                        onChange={(e) => setFiscal((f) => ({ ...f, cest: e.target.value.replace(/\D/g, "").slice(0, 7) }))}
+                        placeholder="Opcional"
+                        className="h-10 rounded-full border-0 bg-muted/60 px-4 text-sm"
+                      />
+                    </div>
+                    <div className="col-span-1 flex flex-col gap-1.5 sm:col-span-3">
+                      <Label>Origem da mercadoria</Label>
+                      <Select items={ORIGENS_MERCADORIA} value={fiscal.origem || "0"} onValueChange={(v) => setFiscal((f) => ({ ...f, origem: v ?? "" }))}>
+                        <SelectTrigger className="h-10 w-full rounded-full border-0 bg-muted/60 px-4">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(ORIGENS_MERCADORIA).map(([v, label]) => (
+                            <SelectItem key={v} value={v}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {(
+                      [
+                        ["icmsAliquota", "Alíquota ICMS (%)", "Ex.: 20,00"],
+                        ["icmsReducaoBase", "Redução base ICMS (%)", "Só CST 20"],
+                        ["pisCst", "CST PIS", "Ex.: 01"],
+                        ["pisAliquota", "Alíquota PIS (%)", "Ex.: 0,65"],
+                        ["cofinsCst", "CST COFINS", "Ex.: 01"],
+                        ["cofinsAliquota", "Alíquota COFINS (%)", "Ex.: 3,00"],
+                      ] as const
+                    ).map(([campo, rotulo, exemplo]) => (
+                      <div key={campo} className="flex flex-col gap-1.5">
+                        <Label htmlFor={`p-${campo}`}>{rotulo}</Label>
+                        <Input
+                          id={`p-${campo}`}
+                          inputMode="decimal"
+                          value={fiscal[campo]}
+                          onChange={(e) =>
+                            setFiscal((f) => ({
+                              ...f,
+                              [campo]: campo.endsWith("Cst") ? e.target.value.replace(/\D/g, "").slice(0, 2) : e.target.value.replace(/[^\d,.]/g, "").slice(0, 8),
+                            }))
+                          }
+                          placeholder={exemplo}
+                          className="h-10 rounded-full border-0 bg-muted/60 px-4 text-sm"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </details>
 
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="flex items-center justify-between gap-3 rounded-lg border p-3">

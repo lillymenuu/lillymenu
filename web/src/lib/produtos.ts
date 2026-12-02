@@ -1,6 +1,7 @@
 import "server-only";
 import { listarCategorias } from "@/db/queries/categoriasAdmin";
 import { listarProdutosAdmin } from "@/db/queries/produtosAdmin";
+import type { ProdutoFiscalExtra } from "@/lib/produtoFiscal";
 
 export type Categoria = {
   id: number;
@@ -34,6 +35,7 @@ export type Produto = {
   ncm?: string | null;
   cfop?: string | null;
   icms_situacao_tributaria?: string | null;
+  fiscal?: ProdutoFiscalExtra;
   descricao?: string | null;
   apenas_agendamento?: number;
   disponivel_orcamento?: number;
@@ -111,6 +113,7 @@ export async function getProdutos(lojaId: number): Promise<{ ok: true; produtos:
       ncm: p.ncm,
       cfop: p.cfop,
       icms_situacao_tributaria: p.icmsSituacaoTributaria,
+      fiscal: p.fiscal,
       preco_base: p.precoBase ?? 0,
       preco: p.preco,
       ativo: p.ativo ? 1 : 0,

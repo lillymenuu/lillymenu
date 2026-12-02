@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizarFiscalExtra } from "@/lib/produtoFiscal";
 import { getSessaoAdmin } from "@/lib/session";
 import { listarProdutosAdmin, salvarProduto, alterarAtivoDestaque, excluirProduto } from "@/db/queries/produtosAdmin";
 
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
     ncm: typeof body.ncm === "string" ? body.ncm : undefined,
     cfop: typeof body.cfop === "string" ? body.cfop : undefined,
     icmsSituacaoTributaria: typeof body.icms_situacao_tributaria === "string" ? body.icms_situacao_tributaria : undefined,
+    fiscal: normalizarFiscalExtra(body.fiscal),
     preco: Number(body.preco ?? 0),
     categoriaId: categoriaIdRaw !== null && categoriaIdRaw !== undefined && categoriaIdRaw !== "" ? Number(categoriaIdRaw) : null,
     descricao: typeof body.descricao === "string" ? body.descricao : undefined,
