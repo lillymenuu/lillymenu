@@ -75,7 +75,7 @@ const STATUS_NFCE_CORES: Record<string, string> = {
   rejeitado: "bg-destructive",
   denegado: "bg-destructive",
   erro: "bg-destructive",
-  cancelado: "bg-muted-foreground/50",
+  cancelado: "bg-destructive",
 };
 
 function Skeleton({ className }: { className?: string }) {
