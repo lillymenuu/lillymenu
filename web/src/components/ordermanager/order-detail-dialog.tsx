@@ -22,7 +22,13 @@ import {
   type LucideIcon,
   PencilLine,
   UserPlus,
+  ChevronDown,
+  FileText,
+  FileCode2,
+  RefreshCw,
+  Ban,
 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
@@ -60,6 +66,16 @@ const STATUS_NFCE_LABELS: Record<string, string> = {
   denegado: "denegada",
   cancelado: "cancelada",
   erro: "com erro",
+};
+
+/* Cor do ponto de status no botao da NFCe. */
+const STATUS_NFCE_CORES: Record<string, string> = {
+  processando: "bg-amber-500",
+  concluido: "bg-emerald-500",
+  rejeitado: "bg-destructive",
+  denegado: "bg-destructive",
+  erro: "bg-destructive",
+  cancelado: "bg-muted-foreground/50",
 };
 
 function Skeleton({ className }: { className?: string }) {
@@ -797,34 +813,53 @@ export function OrderDetailDialog({
                 <XCircle size={14} /> Cancelar pedido
               </Button>
               {nfceDisponivel && notaFiscal && (
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                  NFCe: {STATUS_NFCE_LABELS[notaFiscal.status] ?? notaFiscal.status}
-                  {notaFiscal.mensagem_erro && ["rejeitado", "denegado", "erro"].includes(notaFiscal.status) && (
-                    <span className="max-w-64 truncate text-destructive" title={notaFiscal.mensagem_erro}>
-                      ({notaFiscal.mensagem_erro})
-                    </span>
-                  )}
-                  {notaFiscal.pdf_url && (notaFiscal.status === "concluido" || notaFiscal.status === "cancelado") && (
-                    <a href={notaFiscal.pdf_url} target="_blank" rel="noreferrer" className="text-primary underline">
-                      Ver DANFE
-                    </a>
-                  )}
-                  {notaFiscal.xml_url?.startsWith("/") && notaFiscal.status === "concluido" && (
-                    <a href={notaFiscal.xml_url} className="text-primary underline">
-                      XML
-                    </a>
-                  )}
-                  {notaFiscal.status === "processando" && (
-                    <Button variant="ghost" size="sm" className="h-auto cursor-pointer p-0 text-primary underline" onClick={atualizarStatusNfce} disabled={atualizandoNfce}>
-                      {atualizandoNfce ? "Atualizando…" : "Atualizar status"}
-                    </Button>
-                  )}
-                  {acoesNfce.podeCancelar && (
-                    <Button variant="ghost" size="sm" className="h-auto cursor-pointer p-0 text-destructive underline" onClick={() => setCancelarNfceOpen(true)}>
-                      Cancelar NFCe
-                    </Button>
-                  )}
-                </span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button variant="outline" size="lg" className="cursor-pointer gap-2 rounded-full font-normal" />}>
+                    <span className={cn("size-2 shrink-0 rounded-full", STATUS_NFCE_CORES[notaFiscal.status] ?? "bg-muted-foreground")} aria-hidden />
+                    NFCe {STATUS_NFCE_LABELS[notaFiscal.status] ?? notaFiscal.status}
+                    <ChevronDown size={14} className="text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" side="top" className="w-auto max-w-72 min-w-48 rounded-xl">
+                    {notaFiscal.mensagem_erro && ["rejeitado", "denegado", "erro", "processando"].includes(notaFiscal.status) && (
+                      <>
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className={cn("font-normal whitespace-normal", notaFiscal.status !== "processando" && "text-destructive")}>
+                            {notaFiscal.mensagem_erro}
+                          </DropdownMenuLabel>
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
+                    {notaFiscal.pdf_url && (notaFiscal.status === "concluido" || notaFiscal.status === "cancelado") && (
+                      <DropdownMenuItem onClick={() => window.open(notaFiscal.pdf_url!, "_blank", "noopener")}>
+                        <FileText /> Ver DANFE
+                      </DropdownMenuItem>
+                    )}
+                    {notaFiscal.xml_url?.startsWith("/") && notaFiscal.status === "concluido" && (
+                      <DropdownMenuItem onClick={() => (window.location.href = notaFiscal.xml_url!)}>
+                        <FileCode2 /> Baixar XML
+                      </DropdownMenuItem>
+                    )}
+                    {notaFiscal.status === "processando" && (
+                      <DropdownMenuItem onClick={atualizarStatusNfce} disabled={atualizandoNfce}>
+                        <RefreshCw /> {atualizandoNfce ? "Atualizando…" : "Atualizar status"}
+                      </DropdownMenuItem>
+                    )}
+                    {acoesNfce.podeCancelar && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onClick={() => setCancelarNfceOpen(true)}>
+                          <Ban /> Cancelar NFCe
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                    {!notaFiscal.mensagem_erro && notaFiscal.status !== "concluido" && notaFiscal.status !== "processando" && !(notaFiscal.pdf_url && notaFiscal.status === "cancelado") && (
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel className="font-normal">Nenhuma ação disponível.</DropdownMenuLabel>
+                      </DropdownMenuGroup>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
               {nfceDisponivel && acoesNfce.podeEmitir && (
                 <Button variant="outline" size="lg" className="cursor-pointer rounded-full font-normal" onClick={emitirNfce} disabled={emitindoNfce}>
