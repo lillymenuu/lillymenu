@@ -814,7 +814,10 @@ export function OrderDetailDialog({
               >
                 <XCircle size={14} /> Cancelar pedido
               </Button>
-              {nfceDisponivel && notaFiscal && (
+              {/* Controles da NFCe num grupo: quebram de linha juntos, sempre lado a lado */}
+              {nfceDisponivel && (notaFiscal || acoesNfce.podeEmitir) && (
+                <div className="flex flex-wrap justify-end gap-2">
+              {notaFiscal && (
                 <DropdownMenu>
                   <DropdownMenuTrigger render={<Button variant="outline" size="lg" className="cursor-pointer gap-2 rounded-full font-normal" />}>
                     <span className={cn("size-2 shrink-0 rounded-full", STATUS_NFCE_CORES[notaFiscal.status] ?? "bg-muted-foreground")} aria-hidden />
@@ -863,10 +866,12 @@ export function OrderDetailDialog({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              {nfceDisponivel && acoesNfce.podeEmitir && (
+              {acoesNfce.podeEmitir && (
                 <Button variant="outline" size="lg" className="cursor-pointer rounded-full font-normal" onClick={emitirNfce} disabled={emitindoNfce}>
-                  {emitindoNfce ? "Emitindo…" : notaFiscal ? "Emitir NFCe novamente" : "Emitir NFCe"}
+                  {emitindoNfce ? "Emitindo…" : notaFiscal ? "Reemitir NFCe" : "Emitir NFCe"}
                 </Button>
+              )}
+                </div>
               )}
               {finalizavel && (
                 <Button
