@@ -1,8 +1,9 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { configuracoes, dadosFiscaisLoja, certificadosFiscais, lojas, notasFiscais, pedidos, pedidoItens, pedidoPagamentos, produtos } from "@/db/schema";
+import { configuracoes, dadosFiscaisLoja, certificadosFiscais, lojas, notasFiscais, pedidos, pedidoPagamentos } from "@/db/schema";
 import { getConfig, getConfigs } from "@/db/queries/config";
+import { itensFiscaisDoPedido } from "@/db/queries/nfceItens";
 import { dataNoFuso, fusoLoja, timestampLoja } from "@/db/queries/tempo";
 import {
   pnCadastrarCertificado,
@@ -395,21 +396,10 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
 
   if (provedor === "proprio") return emitirNfceProprio(lojaId, pedidoId, dadosFiscais, notaExistente);
 
-  const itensRaw = await db
-    .select({
-      nome: pedidoItens.produto_nome,
-      quantidade: pedidoItens.quantidade,
-      preco: pedidoItens.preco,
-      codigo: produtos.codigo,
-      ncm: produtos.ncm,
-      cfop: produtos.cfop,
-      icms: produtos.icms_situacao_tributaria,
-    })
-    .from(pedidoItens)
-    .leftJoin(produtos, eq(produtos.id, pedidoItens.produto_id))
-    .where(eq(pedidoItens.pedido_id, pedidoId));
+  // Combos ja vem abertos nos produtos que os compoem, cada um com o seu fiscal.
+  const itensRaw = await itensFiscaisDoPedido(pedidoId);
 
-  const produtosSemFiscal = itensRaw.filter((i) => !i.ncm || !i.cfop || (provedor === "focusnfe" && !i.icms)).map((i) => i.nome ?? "item sem nome");
+  const produtosSemFiscal = [...new Set(itensRaw.filter((i) => !i.ncm || !i.cfop || (provedor === "focusnfe" && !i.icms)).map((i) => i.nome))];
   if (produtosSemFiscal.length > 0) {
     return { ok: false, erro: "Produtos sem dados fiscais cadastrados.", produtosSemFiscal };
   }
@@ -432,11 +422,11 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
         itens: itensRaw.map((i, idx) => ({
           numeroItem: idx + 1,
           codigo: i.codigo || "SEM-CODIGO",
-          descricao: i.nome ?? "Item",
+          descricao: i.nome,
           ncm: i.ncm!,
           cfop: i.cfop!,
-          quantidade: i.quantidade ?? 1,
-          valorUnitario: i.preco ?? 0,
+          quantidade: i.quantidade,
+          valorUnitario: i.preco,
           unidade: "UN",
           icmsSituacaoTributaria: i.icms!,
         })),
@@ -478,11 +468,11 @@ export async function emitirNfceDoPedido(lojaId: number, pedidoId: number): Prom
       cpfCnpjDestinatario: pedido.cpf_cnpj_nota ?? undefined,
       itens: itensRaw.map((i) => ({
         codigo: i.codigo || "SEM-CODIGO",
-        descricao: i.nome ?? "Item",
+        descricao: i.nome,
         ncm: i.ncm!,
         cfop: i.cfop!,
-        quantidade: i.quantidade ?? 1,
-        valorUnitario: i.preco ?? 0,
+        quantidade: i.quantidade,
+        valorUnitario: i.preco,
         unidade: "UN",
       })),
       pagamentos,

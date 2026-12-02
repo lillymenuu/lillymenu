@@ -1,8 +1,9 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { certificadosFiscais, dadosFiscaisLoja, notasFiscais, pedidoItens, pedidoPagamentos, pedidos, produtos } from "@/db/schema";
+import { certificadosFiscais, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
 import { getConfigs } from "@/db/queries/config";
+import { itensFiscaisDoPedido } from "@/db/queries/nfceItens";
 import { timestampLoja } from "@/db/queries/tempo";
 import { cifrar, decifrar, chaveCertificadoConfigurada } from "@/lib/nfceProprio/cripto";
 import { lerCertificadoA1, type CertificadoA1 } from "@/lib/nfceProprio/certificado";
@@ -191,44 +192,24 @@ async function montarDadosPedido(pedidoId: number, crt: 1 | 2 | 3): Promise<Resu
   const [pedido] = await db.select().from(pedidos).where(eq(pedidos.id, pedidoId)).limit(1);
   if (!pedido) return { ok: false, erro: "Pedido não encontrado." };
 
-  const linhas = await db
-    .select({
-      nome: pedidoItens.produto_nome,
-      quantidade: pedidoItens.quantidade,
-      preco: pedidoItens.preco,
-      produtoId: produtos.id,
-      codigo: produtos.codigo,
-      ncm: produtos.ncm,
-      cfop: produtos.cfop,
-      icms: produtos.icms_situacao_tributaria,
-      cest: produtos.cest,
-      origem: produtos.origem_mercadoria,
-      icmsAliquota: produtos.icms_aliquota,
-      icmsReducao: produtos.icms_reducao_base,
-      pisCst: produtos.pis_cst,
-      pisAliquota: produtos.pis_aliquota,
-      cofinsCst: produtos.cofins_cst,
-      cofinsAliquota: produtos.cofins_aliquota,
-    })
-    .from(pedidoItens)
-    .leftJoin(produtos, eq(produtos.id, pedidoItens.produto_id))
-    .where(eq(pedidoItens.pedido_id, pedidoId));
+  // Combos ja vem abertos nos produtos que os compoem, cada um com o seu fiscal.
+  const linhas = await itensFiscaisDoPedido(pedidoId);
 
   const exigePisCofins = crt === 3;
-  const semFiscal = linhas.filter((l) => !l.ncm || !l.cfop || !l.icms || (exigePisCofins && (!l.pisCst || !l.cofinsCst))).map((l) => l.nome ?? "item sem nome");
+  const semFiscal = [...new Set(linhas.filter((l) => !l.ncm || !l.cfop || !l.icms || (exigePisCofins && (!l.pisCst || !l.cofinsCst))).map((l) => l.nome))];
   if (semFiscal.length > 0) return { ok: false, erro: "Produtos sem dados fiscais cadastrados.", produtosSemFiscal: semFiscal };
 
   const itens: ItemNfce[] = linhas
-    .filter((l) => (l.quantidade ?? 0) > 0 && (l.preco ?? 0) > 0)
+    .filter((l) => l.quantidade > 0 && l.preco > 0)
     .map((l) => ({
       codigo: l.codigo || String(l.produtoId ?? "SEM-CODIGO"),
-      descricao: l.nome ?? "Item",
+      descricao: l.nome,
       ncm: l.ncm!,
       cest: l.cest,
       cfop: l.cfop!,
       unidade: "UN",
-      quantidade: l.quantidade ?? 1,
-      valorUnitario: l.preco ?? 0,
+      quantidade: l.quantidade,
+      valorUnitario: l.preco,
       origem: l.origem ?? "0",
       icmsCst: l.icms!,
       icmsAliquota: l.icmsAliquota,
