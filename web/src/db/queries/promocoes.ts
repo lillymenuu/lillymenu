@@ -1,4 +1,5 @@
 import "server-only";
+import { lerLinksFlyers, normalizarLinkFlyer } from "@/lib/flyerLink";
 import { and, eq, ne, sql, asc, notInArray, desc } from "drizzle-orm";
 import { db, withTransaction } from "@/db";
 import type { NeonTx } from "@/db";
@@ -63,6 +64,8 @@ export type ListarPromocoesResultado = {
   limiteAtivas: number;
   ativasCount: number;
   flyers: string[];
+  /** Link de cada slide, na mesma ordem de flyers ("" = sem link). */
+  flyerLinks: string[];
   flyersAtivo: boolean;
 };
 
@@ -77,6 +80,8 @@ export async function listarPromocoes(lojaId: number): Promise<ListarPromocoesRe
   } catch {
     lojaFlyers = [];
   }
+  const linksSalvos = lerLinksFlyers(await getConfig(lojaId, "loja_flyers_links", "[]"));
+  const flyerLinks = lojaFlyers.map((_, i) => linksSalvos[i] ?? "");
   const flyersAtivo = (await getConfig(lojaId, "loja_flyers_ativo", "1")) === "1";
 
   // desativa lazy as promocoes cuja data de expiracao (inicio + dias) ja passou
@@ -153,7 +158,7 @@ export async function listarPromocoes(lojaId: number): Promise<ListarPromocoesRe
     };
   });
 
-  return { produtos: resultado, limiteAtivas: LIMITE_PROMOS_ATIVAS, ativasCount, flyers: lojaFlyers, flyersAtivo };
+  return { produtos: resultado, limiteAtivas: LIMITE_PROMOS_ATIVAS, ativasCount, flyers: lojaFlyers, flyerLinks, flyersAtivo };
 }
 
 export type SalvarPromocaoInput = {
@@ -240,12 +245,16 @@ export async function salvarPromocao(lojaId: number, operadorId: number, input: 
 }
 
 export type SalvarFlyersInput = {
-  flyer1?: { remover?: boolean; base64?: string; url?: string };
-  flyer2?: { remover?: boolean; base64?: string; url?: string };
-  flyer3?: { remover?: boolean; base64?: string; url?: string };
+  flyer1?: PosicaoFlyer;
+  flyer2?: PosicaoFlyer;
+  flyer3?: PosicaoFlyer;
 };
+type PosicaoFlyer = { remover?: boolean; base64?: string; url?: string; link?: string };
 
-export async function salvarFlyers(lojaId: number, input: SalvarFlyersInput): Promise<{ ok: true; flyers: string[] } | { ok: false; msg: string }> {
+export async function salvarFlyers(
+  lojaId: number,
+  input: SalvarFlyersInput
+): Promise<{ ok: true; flyers: string[]; flyerLinks: string[] } | { ok: false; msg: string }> {
   const atuaisRaw = await getConfig(lojaId, "loja_flyers", "[]");
   let atuais: string[] = [];
   try {
@@ -256,7 +265,15 @@ export async function salvarFlyers(lojaId: number, input: SalvarFlyersInput): Pr
   }
 
   const posicoes = [input.flyer1, input.flyer2, input.flyer3];
+  // links validados antes de gravar qualquer imagem
+  const linksPorPosicao: string[] = [];
+  for (let n = 0; n < posicoes.length; n++) {
+    const link = normalizarLinkFlyer(posicoes[n]?.link ?? "");
+    if (link === null) return { ok: false, msg: `Link da imagem ${n + 1} inválido. Use um endereço como https://exemplo.com.br/promocao.` };
+    linksPorPosicao.push(link);
+  }
   const novos: string[] = [];
+  const links: string[] = [];
 
   for (let n = 0; n < posicoes.length; n++) {
     const pos = posicoes[n] ?? {};
@@ -269,8 +286,10 @@ export async function salvarFlyers(lojaId: number, input: SalvarFlyersInput): Pr
       const salvo = await storageSaveBase64(base64, "flyers", "flyer", lojaId);
       if (salvo === null) return { ok: false, msg: `Imagem do flyer ${n + 1} invalida (use JPG, PNG ou WebP).` };
       novos.push(salvo);
+      links.push(linksPorPosicao[n]);
     } else if (urlExistente !== "" && atuais.includes(urlExistente)) {
       novos.push(urlExistente);
+      links.push(linksPorPosicao[n]);
     }
   }
 
@@ -282,12 +301,16 @@ export async function salvarFlyers(lojaId: number, input: SalvarFlyersInput): Pr
     .insert(configuracoes)
     .values({ loja_id: lojaId, chave: "loja_flyers", valor: JSON.stringify(novos) })
     .onConflictDoUpdate({ target: [configuracoes.loja_id, configuracoes.chave], set: { valor: JSON.stringify(novos) } });
+  await db
+    .insert(configuracoes)
+    .values({ loja_id: lojaId, chave: "loja_flyers_links", valor: JSON.stringify(links) })
+    .onConflictDoUpdate({ target: [configuracoes.loja_id, configuracoes.chave], set: { valor: JSON.stringify(links) } });
 
   await withTransaction(async (tx: NeonTx) => {
     await bumpCatalogoVersao(tx, lojaId);
   });
 
-  return { ok: true, flyers: novos };
+  return { ok: true, flyers: novos, flyerLinks: links };
 }
 
 export async function toggleFlyersAtivo(lojaId: number, ativo: boolean): Promise<{ ok: true } | { ok: false }> {

@@ -11,6 +11,7 @@ export type StorePerfil = {
   capaLoja: string;
   perfilLoja: string;
   lojaFlyers: string[];
+  lojaFlyerLinks: string[];
   flyersAtivo: boolean;
   taxaEntrega: number;
   pedidoMin: number;

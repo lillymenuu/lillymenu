@@ -37,6 +37,7 @@ export default async function PromotionPage() {
         produtosIniciais={data.produtos}
         limiteAtivas={data.limite_ativas}
         flyersIniciais={data.flyers}
+        flyerLinksIniciais={data.flyer_links}
         flyersAtivoInicial={data.flyers_ativo}
         phpAdminUrl={phpAdminUrl}
       />

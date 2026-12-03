@@ -7,6 +7,7 @@ function posicao(body: Record<string, unknown>, n: number) {
     remover: Boolean(Number(body[`flyer_${n}_remover`] ?? 0)),
     base64: typeof body[`flyer_${n}_base64`] === "string" ? (body[`flyer_${n}_base64`] as string) : undefined,
     url: typeof body[`flyer_${n}_url`] === "string" ? (body[`flyer_${n}_url`] as string) : undefined,
+    link: typeof body[`flyer_${n}_link`] === "string" ? (body[`flyer_${n}_link`] as string) : undefined,
   };
 }
 

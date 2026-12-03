@@ -29,6 +29,7 @@ export async function GET() {
     limite_ativas: resultado.limiteAtivas,
     ativas_count: resultado.ativasCount,
     flyers: resultado.flyers,
+    flyer_links: resultado.flyerLinks,
     flyers_ativo: resultado.flyersAtivo,
   });
 }

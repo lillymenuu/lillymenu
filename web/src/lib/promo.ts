@@ -8,6 +8,7 @@ export type PromoListarResposta = {
   limite_ativas: number;
   ativas_count: number;
   flyers: string[];
+  flyer_links: string[];
   flyers_ativo: boolean;
 };
 
@@ -38,6 +39,7 @@ export async function getPromoListar(lojaId: number): Promise<PromoListarRespost
     limite_ativas: resultado.limiteAtivas,
     ativas_count: resultado.ativasCount,
     flyers: resultado.flyers,
+    flyer_links: resultado.flyerLinks,
     flyers_ativo: resultado.flyersAtivo,
   };
 }

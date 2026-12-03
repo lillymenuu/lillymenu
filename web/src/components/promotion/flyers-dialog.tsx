@@ -2,21 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { GripVertical, Image as ImageIcon } from "lucide-react";
+import { GripVertical, Image as ImageIcon, Link2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { normalizarLinkFlyer } from "@/lib/flyerLink";
 import { cn } from "cn";
 
-type Slot = { urlAtual: string | null; base64Novo: string | null; removido: boolean };
+type Slot = { urlAtual: string | null; base64Novo: string | null; removido: boolean; link: string };
 
-function slotsIniciais(flyers: string[]): Slot[] {
+function slotsIniciais(flyers: string[], links: string[]): Slot[] {
   return Array.from({ length: 3 }, (_, i) => ({
     urlAtual: flyers[i] ?? null,
     base64Novo: null,
     removido: false,
+    link: flyers[i] ? (links[i] ?? "") : "",
   }));
 }
+
+const temImagem = (s: Slot) => !s.removido && Boolean(s.base64Novo || s.urlAtual);
 
 function lerComoBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -31,6 +36,7 @@ export function FlyersDialog({
   open,
   onOpenChange,
   flyers,
+  flyerLinks,
   flyersAtivo,
   phpAdminUrl,
   onAtivoChange,
@@ -39,22 +45,24 @@ export function FlyersDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   flyers: string[];
+  flyerLinks: string[];
   flyersAtivo: boolean;
   phpAdminUrl: string;
   onAtivoChange: (v: boolean) => void;
-  onSalvo: (flyers: string[]) => void;
+  onSalvo: (flyers: string[], links: string[]) => void;
 }) {
-  const [slots, setSlots] = useState<Slot[]>(() => slotsIniciais(flyers));
+  const [slots, setSlots] = useState<Slot[]>(() => slotsIniciais(flyers, flyerLinks));
   const [ativo, setAtivo] = useState(flyersAtivo);
   const [alternandoAtivo, setAlternandoAtivo] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [alcaSegura, setAlcaSegura] = useState<number | null>(null);
   const fileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
     if (open) {
-      setSlots(slotsIniciais(flyers));
+      setSlots(slotsIniciais(flyers, flyerLinks));
       setAtivo(flyersAtivo);
       setErro("");
     }
@@ -101,8 +109,12 @@ export function FlyersDialog({
 
   function removerSlot(i: number) {
     setSlots((atual) =>
-      atual.map((s, idx) => (idx === i ? { ...s, base64Novo: null, removido: true } : s))
+      atual.map((s, idx) => (idx === i ? { ...s, base64Novo: null, removido: true, link: "" } : s))
     );
+  }
+
+  function mudarLink(i: number, link: string) {
+    setSlots((atual) => atual.map((s, idx) => (idx === i ? { ...s, link } : s)));
   }
 
   function onDrop(i: number) {
@@ -118,6 +130,11 @@ export function FlyersDialog({
 
   async function salvar() {
     setErro("");
+    const invalido = slots.findIndex((s) => temImagem(s) && normalizarLinkFlyer(s.link) === null);
+    if (invalido !== -1) {
+      setErro(`Link da imagem ${invalido + 1} inválido. Use um endereço como https://exemplo.com.br/promocao.`);
+      return;
+    }
     setSalvando(true);
     try {
       const body: Record<string, string | number> = {};
@@ -130,6 +147,7 @@ export function FlyersDialog({
         } else if (s.urlAtual) {
           body[`flyer_${n}_url`] = s.urlAtual;
         }
+        if (temImagem(s)) body[`flyer_${n}_link`] = s.link.trim();
       });
 
       const res = await fetch("/api/promotion/flyers-salvar", {
@@ -143,7 +161,7 @@ export function FlyersDialog({
         return;
       }
       toast.success("Slides salvos com sucesso");
-      onSalvo(data.flyers ?? []);
+      onSalvo(data.flyers ?? [], data.flyerLinks ?? []);
       onOpenChange(false);
     } catch {
       setErro("Erro ao salvar o flyer.");
@@ -183,8 +201,13 @@ export function FlyersDialog({
             return (
               <div
                 key={i}
-                draggable
+                // so arrasta pela alca: com a linha toda arrastavel nao da pra selecionar o texto do link
+                draggable={alcaSegura === i}
                 onDragStart={() => setDragIndex(i)}
+                onDragEnd={() => {
+                  setAlcaSegura(null);
+                  setDragIndex(null);
+                }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => onDrop(i)}
                 className={cn(
@@ -192,7 +215,11 @@ export function FlyersDialog({
                   dragIndex === i && "opacity-40"
                 )}
               >
-                <div className="mt-6 cursor-grab text-muted-foreground active:cursor-grabbing">
+                <div
+                  className="mt-6 cursor-grab text-muted-foreground active:cursor-grabbing"
+                  onPointerDown={() => setAlcaSegura(i)}
+                  onPointerUp={() => setAlcaSegura(null)}
+                >
                   <GripVertical size={16} />
                 </div>
                 <div className="flex-1">
@@ -232,6 +259,21 @@ export function FlyersDialog({
                       )}
                     </div>
                   </div>
+                  {preview && (
+                    <div className="relative mt-2">
+                      <Link2 size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        type="text"
+                        inputMode="url"
+                        value={slot.link}
+                        onChange={(e) => mudarLink(i, e.target.value)}
+                        placeholder="Link ao clicar (opcional) — ex.: https://..."
+                        aria-label={`Link da imagem ${i + 1}`}
+                        aria-invalid={normalizarLinkFlyer(slot.link) === null}
+                        className="pl-8 text-xs"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             );

@@ -1,4 +1,5 @@
 import "server-only";
+import { lerLinksFlyers } from "@/lib/flyerLink";
 import { createHash } from "node:crypto";
 import { and, eq, lte, gte, or, like, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -141,6 +142,8 @@ export type PerfilLoja = {
   capaLoja: string;
   perfilLoja: string;
   lojaFlyers: string[];
+  /** Link de cada slide, na mesma ordem de lojaFlyers ("" = sem link). */
+  lojaFlyerLinks: string[];
   flyersAtivo: boolean;
   taxaEntrega: number;
   pedidoMin: number;
@@ -224,6 +227,7 @@ const CHAVES = [
   "loja_capa",
   "loja_perfil",
   "loja_flyers",
+  "loja_flyers_links",
   "loja_flyers_ativo",
   "taxa_entrega",
   "pedido_minimo",
@@ -326,7 +330,13 @@ export async function montarPerfilLoja(lojaId: number, opts: { mesaNumero?: numb
   const capaLoja = fixImgPath(cfg.loja_capa || "", baseUrl);
   const perfilLoja = fixImgPath(cfg.loja_perfil || "", baseUrl);
   const lojaFlyersRaw = jsonOuVazio<string[]>(cfg.loja_flyers || "[]", []);
-  const lojaFlyers = (Array.isArray(lojaFlyersRaw) ? lojaFlyersRaw : []).map((f) => fixImgPath(f, baseUrl)).filter(Boolean);
+  const linksFlyers = lerLinksFlyers(cfg.loja_flyers_links);
+  // filtra imagem e link juntos pra manter a ordem alinhada
+  const flyersComLink = (Array.isArray(lojaFlyersRaw) ? lojaFlyersRaw : [])
+    .map((f, i) => ({ img: fixImgPath(f, baseUrl), link: linksFlyers[i] ?? "" }))
+    .filter((f) => f.img);
+  const lojaFlyers = flyersComLink.map((f) => f.img);
+  const lojaFlyerLinks = flyersComLink.map((f) => f.link);
   const flyersAtivo = cfg.loja_flyers_ativo !== "0";
 
   const taxaEntrega = Number(cfg.taxa_entrega || 0);
@@ -528,6 +538,7 @@ export async function montarPerfilLoja(lojaId: number, opts: { mesaNumero?: numb
     capaLoja,
     perfilLoja,
     lojaFlyers,
+    lojaFlyerLinks,
     flyersAtivo,
     taxaEntrega,
     pedidoMin,

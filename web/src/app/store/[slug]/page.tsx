@@ -121,6 +121,7 @@ export default async function StorePage({
     capaLoja: perfilNeon.capaLoja,
     perfilLoja: perfilNeon.perfilLoja,
     lojaFlyers: perfilNeon.lojaFlyers,
+    lojaFlyerLinks: perfilNeon.lojaFlyerLinks,
     flyersAtivo: perfilNeon.flyersAtivo,
     taxaEntrega: perfilNeon.taxaEntrega,
     pedidoMin: perfilNeon.pedidoMin,

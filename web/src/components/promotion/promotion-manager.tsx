@@ -24,17 +24,20 @@ export function PromotionManager({
   produtosIniciais,
   limiteAtivas,
   flyersIniciais,
+  flyerLinksIniciais,
   flyersAtivoInicial,
   phpAdminUrl,
 }: {
   produtosIniciais: Produto[];
   limiteAtivas: number;
   flyersIniciais: string[];
+  flyerLinksIniciais: string[];
   flyersAtivoInicial: boolean;
   phpAdminUrl: string;
 }) {
   const [produtos, setProdutos] = useState(produtosIniciais);
   const [flyers, setFlyers] = useState(flyersIniciais);
+  const [flyerLinks, setFlyerLinks] = useState(flyerLinksIniciais);
   const [flyersAtivo, setFlyersAtivo] = useState(flyersAtivoInicial);
   const [busca, setBusca] = useState("");
 
@@ -79,6 +82,7 @@ export function PromotionManager({
       if (!data.ok) return;
       setProdutos(data.produtos);
       setFlyers(data.flyers);
+      setFlyerLinks(data.flyer_links ?? []);
       setFlyersAtivo(data.flyers_ativo);
     } catch {
       // silencioso — a UI ja reflete o ultimo estado salvo com sucesso
@@ -206,10 +210,14 @@ export function PromotionManager({
         open={flyersOpen}
         onOpenChange={setFlyersOpen}
         flyers={flyers}
+        flyerLinks={flyerLinks}
         flyersAtivo={flyersAtivo}
         phpAdminUrl={phpAdminUrl}
         onAtivoChange={setFlyersAtivo}
-        onSalvo={(novos) => setFlyers(novos)}
+        onSalvo={(novos, links) => {
+          setFlyers(novos);
+          setFlyerLinks(links);
+        }}
       />
     </div>
   );

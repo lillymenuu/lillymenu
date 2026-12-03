@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStoreTheme } from "@/components/store/store-theme";
 
 /** Carrossel de flyers da loja (imagens promocionais acima das categorias) — mesmo do flyerSlider legado. */
-export function StoreFlyerSlider({ flyers }: { flyers: string[] }) {
+export function StoreFlyerSlider({ flyers, links }: { flyers: string[]; links?: string[] }) {
   const { brown } = useStoreTheme();
   const sliderRef = useRef<HTMLDivElement>(null);
   const indiceRef = useRef(0);
@@ -58,12 +58,32 @@ export function StoreFlyerSlider({ flyers }: { flyers: string[] }) {
         ref={sliderRef}
         className="flex snap-x snap-mandatory overflow-x-auto rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {flyers.map((src, i) => (
-          <div key={`${src}-${i}`} className="aspect-[4/1] shrink-0 basis-full snap-start overflow-hidden rounded-2xl bg-neutral-100">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="" className="size-full object-cover" />
-          </div>
-        ))}
+        {flyers.map((src, i) => {
+          const link = links?.[i] ?? "";
+          // eslint-disable-next-line @next/next/no-img-element
+          const img = <img src={src} alt="" className="size-full object-cover" />;
+          const classe = "block aspect-[4/1] shrink-0 basis-full snap-start overflow-hidden rounded-2xl bg-neutral-100";
+          if (!link) {
+            return (
+              <div key={`${src}-${i}`} className={classe}>
+                {img}
+              </div>
+            );
+          }
+          // caminho do proprio site abre na mesma aba; site externo em aba nova
+          const externo = !link.startsWith("/");
+          return (
+            <a
+              key={`${src}-${i}`}
+              href={link}
+              className={classe}
+              aria-label={`Abrir promoção ${i + 1}`}
+              {...(externo ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            >
+              {img}
+            </a>
+          );
+        })}
       </div>
       {flyers.length > 1 && (
         <div className="mt-2 flex justify-center gap-1.5">

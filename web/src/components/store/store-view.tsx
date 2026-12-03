@@ -813,7 +813,7 @@ function StoreViewInner({ perfil: perfilInicial, catalogo }: { perfil: StorePerf
         </div>
       )}
 
-      {perfil.flyersAtivo && perfil.lojaFlyers?.length > 0 && <StoreFlyerSlider flyers={perfil.lojaFlyers} />}
+      {perfil.flyersAtivo && perfil.lojaFlyers?.length > 0 && <StoreFlyerSlider flyers={perfil.lojaFlyers} links={perfil.lojaFlyerLinks} />}
 
       {/* Category nav */}
       <div ref={catNavRef} className="sticky top-0 z-30 mt-4 border-b border-neutral-100 bg-white lg:border-b-0">
