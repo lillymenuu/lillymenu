@@ -710,7 +710,8 @@ export function OrderDetailDialog({
 
                 {/* CPF/CNPJ no cupom: editavel enquanto a NFCe ainda pode ser emitida (vai junto no "Emitir") */}
                 {nfceDisponivel && acoesNfce.podeEmitir && (
-                  <div className="flex flex-col gap-1.5 border-t pt-2.5">
+                  // px-1 pb-1: folga pro anel de foco do input, que o overflow-hidden da area de rolagem cortava
+                  <div className="flex flex-col gap-1.5 border-t px-1 pt-2.5 pb-1">
                     <label htmlFor="cpf-cnpj-nota" className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                       CPF/CNPJ na nota (opcional)
                     </label>
