@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
 import type { LojaEmissorProprio } from "@/db/queries/nfce";
+import type { ResumoIbptUf } from "@/db/queries/ibpt";
+import { SaIbpt } from "./sa-ibpt";
 
 type ProvedorNfce = "plugnotas" | "focusnfe";
 
@@ -24,11 +26,13 @@ export function SaIntegracoesNfce({
   credenciais,
   lojasProprio,
   ufsProprio,
+  ibpt,
 }: {
   provedorInicial: ProvedorNfce;
   credenciais: StatusCredenciais;
   lojasProprio: LojaEmissorProprio[];
   ufsProprio: string[];
+  ibpt: ResumoIbptUf[];
 }) {
   const [provedorAtivo, setProvedorAtivo] = useState(provedorInicial);
   const [salvando, setSalvando] = useState<ProvedorNfce | null>(null);
@@ -164,6 +168,8 @@ export function SaIntegracoesNfce({
           </div>
         )}
       </div>
+
+      <SaIbpt resumoInicial={ibpt} ufs={ufsProprio} />
 
       <p className="text-xs text-muted-foreground">
         Os tokens mestre de cada provedor ficam nas variáveis de ambiente (<code className="rounded bg-muted px-1 py-0.5">.env.local</code>), não são editáveis por aqui.

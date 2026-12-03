@@ -13,7 +13,9 @@ import QRCode from "qrcode";
 export type DadosDanfe = {
   emitente: { razaoSocial: string; cnpj: string; ie: string; endereco: string };
   itens: { codigo: string; descricao: string; infAdicional: string; quantidade: number; unidade: string; valorUnitario: number; valorTotal: number }[];
-  totais: { quantidadeItens: number; valorProdutos: number; desconto: number; acrescimo: number; valorNota: number; troco: number };
+  totais: { quantidadeItens: number; valorProdutos: number; desconto: number; acrescimo: number; valorNota: number; troco: number; tributos: number };
+  /** Detalhe "Trib aprox R$ x Federal, R$ y Estadual Fonte: ..." (Lei 12.741), tirado do infCpl. */
+  tributosDetalhe: string | null;
   pagamentos: { forma: string; valor: number }[];
   consumidor: string | null;
   numero: string;
@@ -77,6 +79,8 @@ export function lerDanfe(xml: string): DadosDanfe {
   const dest = t(xml, "dest");
   const docDest = t(dest, "CPF") || t(dest, "CNPJ");
   const chave = (xml.match(/Id="NFe(\d{44})"/) ?? [])[1] ?? "";
+  // infCpl = "Trib aprox ... (Lei 12.741/2012) | Pedido 22": o trecho de tributos vai na secao propria do DANFE.
+  const partesInfCpl = t(xml, "infCpl").split(" | ").map((p) => p.trim()).filter(Boolean);
   const qr = (t(xml, "qrCode").match(/<!\[CDATA\[([\s\S]*?)\]\]>/) ?? [])[1] ?? t(xml, "qrCode");
 
   const itens = blocos(xml, "det").map((det) => {
@@ -111,7 +115,9 @@ export function lerDanfe(xml: string): DadosDanfe {
       acrescimo: n(t(tot, "vOutro")) + n(t(tot, "vFrete")) + n(t(tot, "vSeg")),
       valorNota: n(t(tot, "vNF")),
       troco: n(t(xml, "vTroco")),
+      tributos: n(t(tot, "vTotTrib")),
     },
+    tributosDetalhe: partesInfCpl.find((p) => p.startsWith("Trib aprox")) ?? null,
     pagamentos: blocos(xml, "detPag").map((p) => ({ forma: t(p, "tPag") === "99" ? t(p, "xPag") || "Outros" : (FORMAS[t(p, "tPag")] ?? "Outros"), valor: n(t(p, "vPag")) })),
     consumidor: docDest ? `${t(dest, "CPF") ? "CPF" : "CNPJ"}: ${formatarCnpjCpf(docDest)}` : null,
     numero: t(ide, "nNF").padStart(9, "0"),
@@ -123,7 +129,7 @@ export function lerDanfe(xml: string): DadosDanfe {
     protocolo: t(prot, "nProt") || null,
     autorizacao: t(prot, "dhRecbto") ? dataHora(t(prot, "dhRecbto")) : null,
     homologacao: t(ide, "tpAmb") === "2",
-    informacoes: t(xml, "infCpl") || null,
+    informacoes: partesInfCpl.filter((p) => !p.startsWith("Trib aprox")).join(" | ") || null,
   };
 }
 
@@ -207,6 +213,11 @@ function desenhar(doc: PDFKit.PDFDocument, d: DadosDanfe, qrPng: Buffer, cancela
   linhaDupla("FORMA DE PAGAMENTO", "VALOR PAGO R$", true, 6.5);
   for (const p of d.pagamentos) linhaDupla(p.forma, brl(p.valor));
   if (d.totais.troco > 0) linhaDupla("Troco R$", brl(d.totais.troco));
+  if (d.totais.tributos > 0) {
+    y += 2;
+    texto(`Informação dos Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ ${brl(d.totais.tributos)}`, { alinhar: "center", tam: 6.5 });
+    if (d.tributosDetalhe) texto(d.tributosDetalhe.replace(/\s*\(Lei 12\.741\/2012\)$/, ""), { alinhar: "center", tam: 6 });
+  }
   separador();
 
   // IV - consulta por chave

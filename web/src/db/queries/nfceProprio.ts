@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { certificadosFiscais, clientes, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
 import { getConfigs } from "@/db/queries/config";
 import { itensFiscaisDoPedido } from "@/db/queries/nfceItens";
+import { aliquotasIbpt } from "@/db/queries/ibpt";
 import { timestampLoja } from "@/db/queries/tempo";
 import { cifrar, decifrar, chaveCertificadoConfigurada } from "@/lib/nfceProprio/cripto";
 import { lerCertificadoA1, type CertificadoA1 } from "@/lib/nfceProprio/certificado";
@@ -351,6 +352,17 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
   const pedidoDados = await montarDadosPedido(pedidoId, crt, { cidade: cfg.loja_cidade ?? "", uf, ibge: cfg.loja_codigo_ibge ?? "" });
   if (!pedidoDados.ok) return pedidoDados;
 
+  // Lei 12.741/2012: aliquotas aproximadas da tabela IBPT da UF da loja (NCM fora da tabela = sem tributo no item).
+  const ibpt = await aliquotasIbpt(uf, pedidoDados.dados.itens.map((i) => i.ncm));
+  let fonteTributos: string | null = null;
+  for (const item of pedidoDados.dados.itens) {
+    const a = ibpt.get(item.ncm.replace(/\D/g, ""));
+    if (!a) continue;
+    const importado = ["1", "2", "6", "7"].includes(item.origem);
+    item.tributos = { federal: importado ? a.importados : a.nacional, estadual: a.estadual, municipal: a.municipal };
+    fonteTributos ??= [a.fonte || "IBPT", a.versao, a.chave].filter(Boolean).join(" ");
+  }
+
   const cert = await carregarCertificado(lojaId);
   if (!cert.ok) return cert;
 
@@ -411,6 +423,7 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
           pagamentos: pedidoDados.dados.pagamentos,
           troco: pedidoDados.dados.troco,
           informacoesComplementares: pedidoDados.dados.codigo ? `Pedido ${pedidoDados.dados.codigo}` : undefined,
+          fonteTributos,
           respTec: respTecConfigurado(),
           csc: dadosFiscais.id_codigo_seguranca_contribuinte && dadosFiscais.codigo_seguranca_contribuinte ? { id: dadosFiscais.id_codigo_seguranca_contribuinte, codigo: dadosFiscais.codigo_seguranca_contribuinte } : null,
         },

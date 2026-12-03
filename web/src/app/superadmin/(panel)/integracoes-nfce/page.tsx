@@ -3,6 +3,7 @@ import { getSessaoSuperadmin } from "@/lib/session";
 import { getProvedorNfceAtivo, listarLojasEmissorProprio } from "@/db/queries/nfce";
 import { UFS_SUPORTADAS } from "@/lib/nfceProprio/webservices";
 import { SaIntegracoesNfce } from "@/components/superadmin/sa-integracoes-nfce";
+import { resumoIbpt } from "@/db/queries/ibpt";
 
 function statusCredenciais() {
   return {
@@ -22,6 +23,6 @@ export default async function SuperadminIntegracoesNfcePage() {
   const sessao = await getSessaoSuperadmin();
   if (!sessao) redirect("/superadmin/login");
 
-  const [provedorInicial, lojasProprio] = await Promise.all([getProvedorNfceAtivo(), listarLojasEmissorProprio(UFS_SUPORTADAS)]);
-  return <SaIntegracoesNfce provedorInicial={provedorInicial} credenciais={statusCredenciais()} lojasProprio={lojasProprio} ufsProprio={UFS_SUPORTADAS} />;
+  const [provedorInicial, lojasProprio, ibpt] = await Promise.all([getProvedorNfceAtivo(), listarLojasEmissorProprio(UFS_SUPORTADAS), resumoIbpt()]);
+  return <SaIntegracoesNfce provedorInicial={provedorInicial} credenciais={statusCredenciais()} lojasProprio={lojasProprio} ufsProprio={UFS_SUPORTADAS} ibpt={ibpt} />;
 }

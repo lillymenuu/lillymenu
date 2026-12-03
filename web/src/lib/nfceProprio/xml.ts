@@ -106,6 +106,8 @@ export type ItemNfce = {
   pisAliquota?: number | null;
   cofinsCst: string;
   cofinsAliquota?: number | null;
+  /** Aliquotas aproximadas (%) da tabela IBPT pro valor de tributos da Lei 12.741/2012; null = NCM fora da tabela. */
+  tributos?: { federal: number; estadual: number; municipal: number } | null;
 };
 
 /** tPag da NF-e: 01 dinheiro, 03 credito, 04 debito, 05 credito loja, 17 PIX, 19 cashback/fidelidade, 99 outros. */
@@ -145,6 +147,8 @@ export type DadosNfce = {
   pagamentos: PagamentoNfce[];
   troco: number;
   informacoesComplementares?: string;
+  /** Fonte das aliquotas de tributos aproximados, ex. "IBPT 26.1.A" (vai no texto da Lei 12.741). */
+  fonteTributos?: string | null;
   respTec?: ResponsavelTecnico | null;
   csc?: { id: string; codigo: string } | null;
 };
@@ -226,6 +230,9 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
   let vICMSTot = 0;
   let vPISTot = 0;
   let vCOFINSTot = 0;
+  let tribFederal = 0;
+  let tribEstadual = 0;
+  let tribMunicipal = 0;
 
   const dets = d.itens
     .map((item, idx) => {
@@ -240,6 +247,16 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
       vICMSTot += icms.vICMS;
       vPISTot += pis.valor;
       vCOFINSTot += cofins.valor;
+
+      // Lei 12.741/2012: valor aproximado dos tributos sobre o valor liquido do item.
+      const trib = item.tributos;
+      const tFed = trib ? arred((base * trib.federal) / 100) : 0;
+      const tEst = trib ? arred((base * trib.estadual) / 100) : 0;
+      const tMun = trib ? arred((base * trib.municipal) / 100) : 0;
+      tribFederal += tFed;
+      tribEstadual += tEst;
+      tribMunicipal += tMun;
+      const vTotTrib = arred(tFed + tEst + tMun);
 
       const unidade = txt(item.unidade || "UN", 6);
       const prod =
@@ -263,13 +280,17 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
 
       // Em homologacao o xProd do item 1 e obrigatoriamente o texto padrao; o nome real vai em infAdProd.
       const infAdProd = homologacao && idx === 0 ? t("infAdProd", txt(item.descricao, 500)) : "";
-      return `<det nItem="${idx + 1}"><prod>${prod}</prod><imposto><ICMS>${icms.xml}</ICMS>${pis.xml}${cofins.xml}</imposto>${infAdProd}</det>`;
+      return `<det nItem="${idx + 1}"><prod>${prod}</prod><imposto>${vTotTrib > 0 ? t("vTotTrib", d2(vTotTrib)) : ""}<ICMS>${icms.xml}</ICMS>${pis.xml}${cofins.xml}</imposto>${infAdProd}</det>`;
     })
     .join("");
 
   const vDescTotal = arred(descontos.reduce((a, b) => a + b, 0));
   const vOutroTotal = arred(outros.reduce((a, b) => a + b, 0));
   const vNF = arred(vProdTotal - vDescTotal + vOutroTotal);
+  tribFederal = arred(tribFederal);
+  tribEstadual = arred(tribEstadual);
+  tribMunicipal = arred(tribMunicipal);
+  const vTotTribNota = arred(tribFederal + tribEstadual + tribMunicipal);
 
   const ide =
     t("cUF", uf.cUF) +
@@ -359,6 +380,7 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     t("vCOFINS", d2(vCOFINSTot)) +
     t("vOutro", d2(vOutroTotal)) +
     t("vNF", d2(vNF)) +
+    (vTotTribNota > 0 ? t("vTotTrib", d2(vTotTribNota)) : "") +
     "</ICMSTot></total>";
 
   const pag =
@@ -377,7 +399,15 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     (d.troco > 0 ? t("vTroco", d2(d.troco)) : "") +
     "</pag>";
 
-  const infAdic = d.informacoesComplementares ? `<infAdic>${t("infCpl", txt(d.informacoesComplementares, 2000))}</infAdic>` : "";
+  const brl = (v: number) => v.toFixed(2).replace(".", ",");
+  const textoTributos =
+    vTotTribNota > 0
+      ? `Trib aprox R$ ${brl(tribFederal)} Federal, R$ ${brl(tribEstadual)} Estadual` +
+        (tribMunicipal > 0 ? `, R$ ${brl(tribMunicipal)} Municipal` : "") +
+        ` Fonte: ${d.fonteTributos || "IBPT"} (Lei 12.741/2012)`
+      : "";
+  const infCpl = [textoTributos, d.informacoesComplementares].filter(Boolean).join(" | ");
+  const infAdic = infCpl ? `<infAdic>${t("infCpl", txt(infCpl, 2000))}</infAdic>` : "";
   const r = d.respTec;
   const respTec = r ? `<infRespTec>${t("CNPJ", so(r.cnpj))}${t("xContato", txt(r.contato, 60))}${t("email", txt(r.email, 60))}${t("fone", so(r.fone))}</infRespTec>` : "";
 

@@ -253,6 +253,13 @@
       "when": 1796227425740,
       "tag": "0035_nfce_emissor_proprio",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796264667086,
+      "tag": "0036_ibpt_aliquotas",
+      "breakpoints": true
     }
   ]
 }

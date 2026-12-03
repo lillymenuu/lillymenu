@@ -1734,3 +1734,29 @@ export const limitesTentativas = pgTable(
   },
   (t) => [index("limites_tentativas_janela_idx").on(t.janela_inicio)]
 );
+
+/*
+ * Tabela IBPT ("De Olho no Imposto"): aliquotas aproximadas de tributos por NCM e UF,
+ * usadas no valor aproximado de tributos da NFC-e (Lei 12.741/2012 - vTotTrib). Global
+ * (nao e por loja): o superadmin importa o CSV de cada UF a cada semestre e a importacao
+ * substitui a tabela inteira daquela UF. So o tipo 0 (NCM) e guardado.
+ */
+export const ibptAliquotas = pgTable(
+  "ibpt_aliquotas",
+  {
+    id: integer("id").generatedByDefaultAsIdentity().notNull().primaryKey(),
+    uf: varchar("uf", { length: 2 }).notNull(),
+    ncm: varchar("ncm", { length: 8 }).notNull(),
+    ex: varchar("ex", { length: 3 }).notNull().default(""),
+    nacional_federal: numeric("nacional_federal", { precision: 7, scale: 2, mode: "number" }).notNull().default(0),
+    importados_federal: numeric("importados_federal", { precision: 7, scale: 2, mode: "number" }).notNull().default(0),
+    estadual: numeric("estadual", { precision: 7, scale: 2, mode: "number" }).notNull().default(0),
+    municipal: numeric("municipal", { precision: 7, scale: 2, mode: "number" }).notNull().default(0),
+    vigencia_inicio: date("vigencia_inicio", { mode: "string" }),
+    vigencia_fim: date("vigencia_fim", { mode: "string" }),
+    versao: varchar("versao", { length: 20 }),
+    chave: varchar("chave", { length: 20 }),
+    fonte: varchar("fonte", { length: 60 }),
+  },
+  (t) => [uniqueIndex("ibpt_aliquotas_uf_ncm_ex").on(t.uf, t.ncm, t.ex)]
+);
