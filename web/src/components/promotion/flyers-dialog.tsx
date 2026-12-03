@@ -186,7 +186,7 @@ export function FlyersDialog({
           preencher o espaço sem distorcer.
         </div>
 
-        <label className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-800">
+        <label className="flex items-center justify-between gap-3 py-1 text-sm font-semibold">
           <span>Exibir slides no cardápio</span>
           <Switch checked={ativo} onCheckedChange={(v) => alternarAtivo(v === true)} disabled={alternandoAtivo} />
         </label>
@@ -260,17 +260,17 @@ export function FlyersDialog({
                     </div>
                   </div>
                   {preview && (
-                    <div className="relative mt-2">
-                      <Link2 size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
+                    <div className="relative mt-1.5 max-w-xs">
+                      <Link2 size={12} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground/70" />
                       <Input
                         type="text"
                         inputMode="url"
                         value={slot.link}
                         onChange={(e) => mudarLink(i, e.target.value)}
-                        placeholder="Link ao clicar (opcional) — ex.: https://..."
+                        placeholder="Link (opcional)"
                         aria-label={`Link da imagem ${i + 1}`}
                         aria-invalid={normalizarLinkFlyer(slot.link) === null}
-                        className="pl-8 text-xs"
+                        className="h-7 rounded-md border-dashed bg-transparent pl-6 text-xs shadow-none md:text-xs"
                       />
                     </div>
                   )}
