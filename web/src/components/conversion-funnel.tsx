@@ -1,20 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Lightbulb, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { FunilConversaoResultado } from "@/db/queries/funilConversao";
 
 const CORES = ["#9c5523", "#b8703c", "#d18f5e", "#e8b587"];
 const PERIODOS = [7, 15, 30, 90] as const;
-
-/* O que fazer quando a maior perda acontece antes de cada etapa (indice = etapa que perdeu gente). */
-const DICAS: Record<number, string> = {
-  1: "Muita gente entra e sai sem abrir nenhum item. Fotos atraentes, destaques e promoções no topo do cardápio ajudam a prender a atenção.",
-  2: "As pessoas olham os itens mas não colocam no carrinho. Revise preços, descrições e fotos dos produtos mais vistos.",
-  3: "Muitos carrinhos abandonados. Confira taxa de entrega, pedido mínimo e formas de pagamento — e se o checkout está simples.",
-};
 
 const reduzMovimento = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -219,24 +212,6 @@ export function ConversionFunnel({ inicial }: { inicial: FunilConversaoResultado
                 );
               })}
             </div>
-
-            {maiorPerda !== null && (
-              <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-3 text-sm">
-                <Lightbulb size={16} className="mt-0.5 shrink-0 text-primary" />
-                <div className="space-y-0.5">
-                  <p className="flex flex-wrap items-center gap-1 font-medium">
-                    Maior perda: {etapas[maiorPerda].label}
-                    <ArrowRight size={13} className="text-muted-foreground" />
-                    {etapas[maiorPerda + 1].label}
-                    <span className="font-normal text-destructive">
-                      ({passagens[maiorPerda].pctPerda}% saíram · {passagens[maiorPerda].perdidos.toLocaleString("pt-BR")}{" "}
-                      {passagens[maiorPerda].perdidos === 1 ? "pessoa" : "pessoas"})
-                    </span>
-                  </p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{DICAS[maiorPerda + 1]}</p>
-                </div>
-              </div>
-            )}
           </>
         )}
       </CardContent>
