@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { PerfilImpressao } from "@/lib/impressao";
 import type { DadosDanfe } from "@/lib/nfceProprio/danfe";
+import QRCode from "qrcode";
 
 type QZ = {
   version: string;
@@ -673,12 +674,13 @@ export function previaCupom(perfil: PerfilImpressao, lojaNome: string) {
 
 /* ---------- envio ---------- */
 
-async function enviar(perfil: PerfilImpressao, textoEscPos: string) {
+/* flavor "base64": bytes binarios (imagem raster) que nao passam ilesos como texto. */
+async function enviar(perfil: PerfilImpressao, textoEscPos: string, flavor: "plain" | "base64" = "plain") {
   if (!perfil.qzPrinterName) throw new Error(`A impressora "${perfil.nome}" não está vinculada a nenhuma impressora do computador.`);
   await garantirConexao();
   const qz = await carregarQZ();
   const config = qz.configs.create(perfil.qzPrinterName, { copies: Math.max(1, perfil.copias || 1) });
-  await qz.print(config, [{ type: "raw", format: "command", flavor: "plain", data: textoEscPos }]);
+  await qz.print(config, [{ type: "raw", format: "command", flavor, data: textoEscPos }]);
 }
 
 export async function imprimirPedido(dados: Dados, perfil: PerfilImpressao, lojaNome: string) {
@@ -844,22 +846,42 @@ function qtdDanfe(v: number) {
   return v.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 }
 
-/* QR Code nativo (GS ( k, modelo 2, correcao M), centralizado. Modulo menor no papel de 58 mm. */
-function qrCodeEscPos(dados: string, papel: string) {
-  const fn = (cod: number, ...params: number[]) => {
-    const n = params.length + 2;
-    return GS + "(k" + String.fromCharCode(n & 0xff, n >> 8, 49, cod, ...params);
-  };
-  const len = dados.length + 3;
-  return (
-    ESC + "a" + "\x01" +
-    fn(65, 50, 0) + // modelo 2
-    fn(67, papel === "80mm" ? 6 : 4) + // tamanho do modulo
-    fn(69, 49) + // correcao M
-    GS + "(k" + String.fromCharCode(len & 0xff, len >> 8, 49, 80, 48) + dados + // guarda
-    fn(81, 48) + // imprime
-    "\n"
-  );
+/* QR Code como imagem raster (GS v 0): o comando nativo de QR (GS ( k) nao existe em varias
+   termicas, que imprimem o link como texto. Bitmap funciona em praticamente todas. */
+function qrCodeRaster(dados: string, papel: string): number[] {
+  const qr = QRCode.create(dados, { errorCorrectionLevel: "M" });
+  const n = qr.modules.size;
+  // pontos por modulo (203 dpi): QR ~34 mm no 80 mm e ~28 mm no 58 mm (manual do DANFE pede >= 25 mm)
+  const escala = papel === "80mm" ? 6 : 5;
+  const borda = 2 * escala;
+  const lado = n * escala + 2 * borda;
+  const bytesLinha = Math.ceil(lado / 8);
+  const out = [0x1b, 0x61, 0x01, 0x1d, 0x76, 0x30, 0x00, bytesLinha & 0xff, bytesLinha >> 8, lado & 0xff, lado >> 8];
+  for (let y = 0; y < lado; y++) {
+    const linha = new Array<number>(bytesLinha).fill(0);
+    const my = Math.floor((y - borda) / escala);
+    for (let x = 0; x < lado; x++) {
+      const mx = Math.floor((x - borda) / escala);
+      if (my >= 0 && my < n && mx >= 0 && mx < n && qr.modules.get(my, mx)) linha[x >> 3] |= 0x80 >> (x & 7);
+    }
+    out.push(...linha);
+  }
+  out.push(0x0a);
+  return out;
+}
+
+/* Texto ESC/POS (ASCII apos semAcento) em bytes; caractere fora de 1 byte vira "?". */
+function bytesDe(texto: string): number[] {
+  return Array.from(texto, (c) => {
+    const cod = c.charCodeAt(0);
+    return cod < 256 ? cod : 0x3f;
+  });
+}
+
+function paraBase64(bytes: number[]): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.slice(i, i + 0x8000));
+  return btoa(bin);
 }
 
 /* Imprime o DANFE de uma nota do emissor proprio nas impressoras do botao "Imprimir" do pedido
@@ -876,13 +898,12 @@ export async function imprimirDanfeNfce(pedidoId: number): Promise<string> {
     const { antes, depois } = construirLinhasDanfe(r.dados, r.cancelada, cols);
     // fonte normal sempre: o DANFE tem muito texto e precisa das colunas cheias
     const perfilDanfe: PerfilImpressao = { ...perfil, tamanhoFonte: "pequeno" };
-    const texto =
-      ESC + "@" +
-      corpoEscPos(antes, perfilDanfe) +
-      qrCodeEscPos(r.dados.qrCode || r.dados.chave, perfil.papel) +
-      corpoEscPos(depois, perfilDanfe) +
-      ESC + "!" + "\x00" + "\n\n\n" + GS + "V" + "\x01";
-    await enviar(perfil, texto);
+    const bytes = [
+      ...bytesDe(ESC + "@" + corpoEscPos(antes, perfilDanfe)),
+      ...qrCodeRaster(r.dados.qrCode || r.dados.chave, perfil.papel),
+      ...bytesDe(corpoEscPos(depois, perfilDanfe) + ESC + "!" + "\x00" + "\n\n\n" + GS + "V" + "\x01"),
+    ];
+    await enviar(perfil, paraBase64(bytes), "base64");
   }
   return `NFC-e enviada para ${nomesDe(perfis)}.`;
 }
