@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateRangePicker } from "@/components/order-list/date-range-picker";
 import type { listarNotasFiscais } from "@/db/queries/nfce";
-import { imprimirPdfTermico, mensagemErroQZ } from "@/lib/impressao-qz";
+import { imprimirDanfeNfce, mensagemErroQZ } from "@/lib/impressao-qz";
 
 type Dados = Awaited<ReturnType<typeof listarNotasFiscais>>;
 
@@ -63,11 +63,16 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
   const primeiraRenderRef = useRef(true);
   const [imprimindo, setImprimindo] = useState<number | null>(null);
 
-  /* Mesma impressora termica dos pedidos (QZ Tray). Se nao der, oferece abrir o PDF. */
+  /* Nota do emissor proprio: DANFE em ESC/POS na termica dos pedidos (QZ Tray). Nota de
+     provedor externo (PlugNotas/Focus) so tem o PDF deles: abre numa aba. */
   async function imprimir(pedidoId: number, pdfUrl: string) {
+    if (!pdfUrl.startsWith("/api/nfce/danfe")) {
+      window.open(pdfUrl, "_blank", "noreferrer");
+      return;
+    }
     setImprimindo(pedidoId);
     try {
-      toast.success(await imprimirPdfTermico(pdfUrl));
+      toast.success(await imprimirDanfeNfce(pedidoId));
     } catch (e) {
       toast.error(mensagemErroQZ(e), { action: { label: "Abrir PDF", onClick: () => window.open(pdfUrl, "_blank", "noreferrer") } });
     } finally {

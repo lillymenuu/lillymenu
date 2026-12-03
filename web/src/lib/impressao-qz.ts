@@ -15,6 +15,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { PerfilImpressao } from "@/lib/impressao";
+import type { DadosDanfe } from "@/lib/nfceProprio/danfe";
 
 type QZ = {
   version: string;
@@ -600,9 +601,9 @@ function linhasDoPapel(linhas: Linha[], perfil: PerfilImpressao): Linha[] {
   );
 }
 
-function renderizarEscPos(linhas: Linha[], perfil: PerfilImpressao) {
+function corpoEscPos(linhas: Linha[], perfil: PerfilImpressao) {
   const modoNormal = perfil.tamanhoFonte === "medio" ? "\x10" : "\x00";
-  let t = ESC + "@";
+  let t = "";
   linhasDoPapel(linhas, perfil).forEach((l) => {
     t += ESC + "a" + (l.align === "center" ? "\x01" : "\x00");
     t += ESC + "!" + (l.big ? "\x30" : modoNormal);
@@ -610,6 +611,11 @@ function renderizarEscPos(linhas: Linha[], perfil: PerfilImpressao) {
     t += l.texto + "\n";
     if (l.bold) t += ESC + "E" + "\x00";
   });
+  return t;
+}
+
+function renderizarEscPos(linhas: Linha[], perfil: PerfilImpressao) {
+  let t = ESC + "@" + corpoEscPos(linhas, perfil);
   t += ESC + "!" + "\x00";
   t += "\n\n\n";
   t += GS + "V" + "\x01";
@@ -761,33 +767,122 @@ export async function imprimirManual(pedidoId: string | number, lojaNome: string
   return imprimirEmOutroComputador(pedidoId, outros);
 }
 
-/* DANFE NFC-e (PDF ja pronto) na impressora termica deste computador, pelas mesmas impressoras
-   do botao "Imprimir" do pedido (PDV/ambos; sem nenhuma, qualquer uma vinculada aqui). O QZ Tray
-   desenha o PDF na largura do papel do perfil. Sem impressora vinculada aqui, lanca. */
-export async function imprimirPdfTermico(url: string): Promise<string> {
+/* ---------- DANFE NFC-e (ESC/POS) ---------- */
+
+/* Mesmo conteudo do PDF do DANFE (lib/nfceProprio/danfe.ts), mas em texto puro + QR Code nativo
+   da impressora: o PDF rasterizado pelo QZ sai cinza/falhado na termica e o QR fica ilegivel. */
+function construirLinhasDanfe(d: DadosDanfe, cancelada: boolean, cols: number): { antes: Linha[]; depois: Linha[] } {
+  const sep = () => linha("-".repeat(cols));
+  const centro = (t: string, bold = false) => linha(t, { align: "center", bold, quebra: true });
+  const antes: Linha[] = [];
+
+  // I - emitente
+  antes.push(centro(d.emitente.razaoSocial, true));
+  antes.push(centro(`CNPJ: ${d.emitente.cnpj}  IE: ${d.emitente.ie}`));
+  antes.push(centro(d.emitente.endereco));
+  antes.push(sep());
+  antes.push(centro("Documento Auxiliar da Nota Fiscal de Consumidor Eletronica", true));
+  if (d.homologacao) antes.push(centro("EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL", true));
+  if (cancelada) antes.push(linha("NFC-e CANCELADA", { align: "center", bold: true, big: true }));
+  antes.push(sep());
+
+  // II - itens
+  antes.push(linha(linhaValor("CODIGO DESCRICAO", "VL TOTAL", cols), { bold: true }));
+  antes.push(linha("  QTD UN x VL UNIT", { bold: true }));
+  for (const item of d.itens) {
+    // Homologacao: xProd do item 1 e o texto padrao da SEFAZ; o nome real veio em infAdProd.
+    antes.push(linha(`${item.codigo} ${item.infAdicional || item.descricao}`, { quebra: true }));
+    antes.push(linha(linhaValor(`  ${qtdDanfe(item.quantidade)} ${item.unidade} x ${formatMoney(item.valorUnitario)}`, formatMoney(item.valorTotal), cols)));
+  }
+  antes.push(sep());
+
+  // III - totais e pagamentos
+  antes.push(linha(linhaValor("Qtde. total de itens", String(d.totais.quantidadeItens), cols)));
+  antes.push(linha(linhaValor("Valor total R$", formatMoney(d.totais.valorProdutos), cols)));
+  if (d.totais.desconto > 0) antes.push(linha(linhaValor("Descontos R$", formatMoney(d.totais.desconto), cols)));
+  if (d.totais.acrescimo > 0) antes.push(linha(linhaValor("Acrescimos R$", formatMoney(d.totais.acrescimo), cols)));
+  antes.push(linha(linhaValor("Valor a pagar R$", formatMoney(d.totais.valorNota), cols), { bold: true }));
+  antes.push(linha(""));
+  antes.push(linha(linhaValor("FORMA DE PAGAMENTO", "VALOR PAGO R$", cols), { bold: true }));
+  for (const pg of d.pagamentos) antes.push(linha(linhaValor(pg.forma, formatMoney(pg.valor), cols)));
+  if (d.totais.troco > 0) antes.push(linha(linhaValor("Troco R$", formatMoney(d.totais.troco), cols)));
+  if (d.totais.tributos > 0) {
+    antes.push(linha(""));
+    antes.push(centro(`Informacao dos Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ ${formatMoney(d.totais.tributos)}`));
+    if (d.tributosDetalhe) antes.push(centro(d.tributosDetalhe.replace(/\s*\(Lei 12\.741\/2012\)$/, "")));
+  }
+  antes.push(sep());
+
+  // IV - consulta por chave
+  antes.push(centro("Consulte pela Chave de Acesso em", true));
+  antes.push(centro(d.urlChave));
+  antes.push(centro(d.chave.replace(/(\d{4})(?=\d)/g, "$1 ")));
+  antes.push(sep());
+
+  // V - consumidor
+  antes.push(centro(d.consumidor ? `CONSUMIDOR - ${d.consumidor}` : "CONSUMIDOR NAO IDENTIFICADO", true));
+  antes.push(sep());
+
+  // VI - identificacao e protocolo
+  antes.push(centro(`NFC-e n ${d.numero}  Serie ${d.serie}  ${d.emissao}`, true));
+  if (d.protocolo) {
+    antes.push(centro(`Protocolo de autorizacao: ${d.protocolo}`));
+    if (d.autorizacao) antes.push(centro(`Data de autorizacao: ${d.autorizacao}`));
+  }
+  antes.push(linha(""));
+
+  // VII - QR Code entra aqui; VIII - informacoes adicionais
+  const depois: Linha[] = [];
+  if (d.informacoes) {
+    depois.push(sep());
+    depois.push(centro(d.informacoes));
+  }
+  return { antes, depois };
+}
+
+function qtdDanfe(v: number) {
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+}
+
+/* QR Code nativo (GS ( k, modelo 2, correcao M), centralizado. Modulo menor no papel de 58 mm. */
+function qrCodeEscPos(dados: string, papel: string) {
+  const fn = (cod: number, ...params: number[]) => {
+    const n = params.length + 2;
+    return GS + "(k" + String.fromCharCode(n & 0xff, n >> 8, 49, cod, ...params);
+  };
+  const len = dados.length + 3;
+  return (
+    ESC + "a" + "\x01" +
+    fn(65, 50, 0) + // modelo 2
+    fn(67, papel === "80mm" ? 6 : 4) + // tamanho do modulo
+    fn(69, 49) + // correcao M
+    GS + "(k" + String.fromCharCode(len & 0xff, len >> 8, 49, 80, 48) + dados + // guarda
+    fn(81, 48) + // imprime
+    "\n"
+  );
+}
+
+/* Imprime o DANFE de uma nota do emissor proprio nas impressoras do botao "Imprimir" do pedido
+   (PDV/ambos; sem nenhuma, qualquer uma) vinculadas neste computador. */
+export async function imprimirDanfeNfce(pedidoId: number): Promise<string> {
   const daLoja = (await perfisAtuais()).filter((p) => p.qzPrinterName);
   let perfis = daLoja.filter((p) => p.usoPara === "pdv" || p.usoPara === "ambos");
   if (!perfis.length) perfis = daLoja;
   if (!perfis.length) throw new Error("Nenhuma impressora vinculada neste computador. Configure em Configurações > Impressão.");
 
-  const resp = await fetch(url, { cache: "no-store" });
-  if (!resp.ok) throw new Error("Não foi possível carregar o PDF da nota.");
-  const bytes = new Uint8Array(await resp.arrayBuffer());
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const base64 = btoa(bin);
-
-  await garantirConexao();
-  const qz = await carregarQZ();
+  const r = await api<{ ok: true; dados: DadosDanfe; cancelada: boolean }>(`/api/nfce/danfe?pedidoId=${pedidoId}&formato=dados`);
   for (const perfil of perfis) {
-    const config = qz.configs.create(perfil.qzPrinterName, {
-      copies: Math.max(1, perfil.copias || 1),
-      units: "mm",
-      size: { width: perfil.papel === "80mm" ? 80 : 58 }, // altura sai da proporcao do PDF (tira continua)
-      margins: 0,
-      scaleContent: true,
-    });
-    await qz.print(config, [{ type: "pixel", format: "pdf", flavor: "base64", data: base64 }]);
+    const cols = largura(perfil.papel);
+    const { antes, depois } = construirLinhasDanfe(r.dados, r.cancelada, cols);
+    // fonte normal sempre: o DANFE tem muito texto e precisa das colunas cheias
+    const perfilDanfe: PerfilImpressao = { ...perfil, tamanhoFonte: "pequeno" };
+    const texto =
+      ESC + "@" +
+      corpoEscPos(antes, perfilDanfe) +
+      qrCodeEscPos(r.dados.qrCode || r.dados.chave, perfil.papel) +
+      corpoEscPos(depois, perfilDanfe) +
+      ESC + "!" + "\x00" + "\n\n\n" + GS + "V" + "\x01";
+    await enviar(perfil, texto);
   }
   return `NFC-e enviada para ${nomesDe(perfis)}.`;
 }

@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessaoAdmin } from "@/lib/session";
 import { getNotaFiscalPorPedido } from "@/db/queries/nfce";
-import { gerarPdfDanfe } from "@/lib/nfceProprio/danfe";
+import { gerarPdfDanfe, lerDanfe } from "@/lib/nfceProprio/danfe";
 
 export const runtime = "nodejs";
 
-/* DANFE NFC-e (PDF 80 mm) das notas do emissor proprio, gerado na hora a partir do XML autorizado guardado. */
+/* DANFE NFC-e (PDF 80 mm) das notas do emissor proprio, gerado na hora a partir do XML autorizado guardado.
+   ?formato=dados devolve os dados lidos do XML (JSON) pra impressao ESC/POS na termica. */
 export async function GET(request: NextRequest) {
   const sessao = await getSessaoAdmin();
   if (!sessao) return NextResponse.json({ ok: false, msg: "Não autenticado." }, { status: 401 });
@@ -17,7 +18,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, msg: "Esta nota ainda não foi autorizada." }, { status: 400 });
   }
 
-  const pdf = await gerarPdfDanfe(nota.xml_autorizado, { cancelada: nota.status === "cancelado" });
+  const cancelada = nota.status === "cancelado";
+  if (request.nextUrl.searchParams.get("formato") === "dados") {
+    return NextResponse.json({ ok: true, dados: lerDanfe(nota.xml_autorizado), cancelada }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  const pdf = await gerarPdfDanfe(nota.xml_autorizado, { cancelada });
   return new Response(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
