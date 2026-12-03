@@ -53,7 +53,8 @@ export function StoreFlyerSlider({ flyers, links }: { flyers: string[]; links?: 
   if (flyers.length === 0) return null;
 
   return (
-    <div className="mx-auto mt-3.5 max-w-[901px] px-4">
+    // no computador (lg) acompanha a largura do banner da loja
+    <div className="mx-auto mt-3.5 max-w-[901px] px-4 lg:max-w-[1400px] lg:px-6">
       <div
         ref={sliderRef}
         className="flex snap-x snap-mandatory overflow-x-auto rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
