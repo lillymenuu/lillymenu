@@ -101,6 +101,13 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: "NFCe",
+    items: [
+      { menuKey: "nfce", label: "NFCe", icon: ScrollText, href: "/nfce", migrated: true },
+      { menuKey: "nfceReport", label: "Notas emitidas (NFC-e)", icon: FileBarChart, href: "/nfcereport", migrated: true },
+    ],
+  },
+  {
     title: "Monitorar",
     items: [
       { menuKey: "whatslilly", label: "WhatsLilly", icon: MessageCircle, href: "/whatslilly", migrated: true },
@@ -121,13 +128,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { menuKey: "assinatura", label: "Assinatura", icon: CreditCard, href: "/plan-details", migrated: true },
       { menuKey: "configuracoes", label: "Configurações", icon: Settings, href: "/settings", migrated: true },
       { menuKey: null, label: "Suporte", icon: Headset, href: "/suporte", migrated: true },
-    ],
-  },
-  {
-    title: "NFCe",
-    items: [
-      { menuKey: "nfce", label: "NFCe", icon: ScrollText, href: "/nfce", migrated: true },
-      { menuKey: "nfceReport", label: "Notas emitidas (NFC-e)", icon: FileBarChart, href: "/nfcereport", migrated: true },
     ],
   },
 ];
