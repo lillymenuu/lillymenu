@@ -196,17 +196,7 @@ export default async function DashboardPage({
       </div>
 
       {funil && (
-        <ConversionFunnel
-          visitas={funil.visitas}
-          views={funil.views}
-          carrinhos={funil.carrinhos}
-          pedidos={funil.pedidos}
-          pctViews={funil.pctViews}
-          pctCarrinhos={funil.pctCarrinhos}
-          pctPedidos={funil.pctPedidos}
-          conversao={funil.conversao}
-          dias={funil.dias}
-        />
+        <ConversionFunnel inicial={funil} />
       )}
 
       <Suspense fallback={null}>
