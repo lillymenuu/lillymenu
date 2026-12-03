@@ -32,6 +32,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
+import { Input } from "@/components/ui/input";
+import { formatarCpfCnpj, validarCpfCnpj } from "@/lib/cpfCnpj";
 import { ConfirmDialog } from "./confirm-dialog";
 import { LinkMotoboyDialog } from "./link-motoboy-dialog";
 import { STATUS_LABELS, TIPO_LABELS, TIPO_CORES, formatBRL, formatTempoRelativo, formatDataHora } from "./constants";
@@ -227,6 +229,7 @@ export function OrderDetailDialog({
   const [cancelarNfceOpen, setCancelarNfceOpen] = useState(false);
   const [justificativaNfce, setJustificativaNfce] = useState("");
   const [cancelandoNfce, setCancelandoNfce] = useState(false);
+  const [cpfCnpjNota, setCpfCnpjNota] = useState("");
 
   useEffect(() => {
     if (!open || !pedidoId) return;
@@ -245,6 +248,7 @@ export function OrderDetailDialog({
     setItens([]);
     setPagamentos([]);
     setNotaFiscal(null);
+    setCpfCnpjNota("");
     try {
       const res = await fetch(`/api/ordermanager/pedido-detalhe?id=${pedidoId}`);
       const data = await res.json();
@@ -268,6 +272,7 @@ export function OrderDetailDialog({
         const dataNfce = await resNfce.json();
         setNfceDisponivel(Boolean(dataNfce.ok));
         aplicarNfce(dataNfce);
+        setCpfCnpjNota(dataNfce.cpfCnpjNota ? formatarCpfCnpj(dataNfce.cpfCnpjNota) : "");
       }
     } catch {
       setNfceDisponivel(false);
@@ -310,12 +315,16 @@ export function OrderDetailDialog({
 
   async function emitirNfce() {
     if (!pedidoId) return;
+    if (cpfCnpjNota !== "" && !validarCpfCnpj(cpfCnpjNota)) {
+      toast.error("CPF/CNPJ da nota inválido.");
+      return;
+    }
     setEmitindoNfce(true);
     try {
       const res = await fetch("/api/nfce/emitir", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pedidoId }),
+        body: JSON.stringify({ pedidoId, cpfCnpj: cpfCnpjNota }),
       });
       const data = await res.json();
       if (!data.ok) {
@@ -696,6 +705,25 @@ export function OrderDetailDialog({
                       Observações do cliente
                     </div>
                     <p className="font-normal">{pedido.observacoes_cliente}</p>
+                  </div>
+                )}
+
+                {/* CPF/CNPJ no cupom: editavel enquanto a NFCe ainda pode ser emitida (vai junto no "Emitir") */}
+                {nfceDisponivel && acoesNfce.podeEmitir && (
+                  <div className="flex flex-col gap-1.5 border-t pt-2.5">
+                    <label htmlFor="cpf-cnpj-nota" className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                      CPF/CNPJ na nota (opcional)
+                    </label>
+                    <Input
+                      id="cpf-cnpj-nota"
+                      inputMode="numeric"
+                      placeholder="Consumidor não identificado"
+                      value={cpfCnpjNota}
+                      onChange={(e) => setCpfCnpjNota(formatarCpfCnpj(e.target.value))}
+                      aria-invalid={cpfCnpjNota !== "" && !validarCpfCnpj(cpfCnpjNota)}
+                      className="max-w-60"
+                    />
+                    {cpfCnpjNota !== "" && !validarCpfCnpj(cpfCnpjNota) && <p className="text-[11px] text-destructive">CPF/CNPJ inválido.</p>}
                   </div>
                 )}
 

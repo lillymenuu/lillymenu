@@ -347,6 +347,17 @@ export async function getNotaFiscalDaLoja(lojaId: number, pedidoId: number): Pro
   return nota && nota.loja_id === lojaId ? nota : null;
 }
 
+/** CPF/CNPJ do consumidor gravado no pedido (vai como destinatario da NFC-e). */
+export async function getCpfCnpjNotaPedido(lojaId: number, pedidoId: number): Promise<string | null> {
+  const [p] = await db.select({ doc: pedidos.cpf_cnpj_nota, loja: pedidos.loja_id }).from(pedidos).where(eq(pedidos.id, pedidoId)).limit(1);
+  return p && p.loja === lojaId ? (p.doc ?? null) : null;
+}
+
+/** Troca o CPF/CNPJ da nota no pedido (vazio = consumidor nao identificado). So antes de a nota ser emitida. */
+export async function salvarCpfCnpjNotaPedido(lojaId: number, pedidoId: number, doc: string | null): Promise<void> {
+  await db.update(pedidos).set({ cpf_cnpj_nota: doc }).where(and(eq(pedidos.id, pedidoId), eq(pedidos.loja_id, lojaId)));
+}
+
 /** Status de nota que ainda permite emitir de novo pro mesmo pedido. No emissor proprio a rejeitada tambem (corrige o cadastro e reenvia). */
 function statusReemitiveis(provedor: ProvedorNfceLoja): string[] {
   return provedor === "proprio" ? ["erro", "cancelado", "rejeitado"] : ["erro", "cancelado"];
