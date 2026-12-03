@@ -114,7 +114,10 @@ export async function resumoIbpt(): Promise<ResumoIbptUf[]> {
   return linhas.map((l) => ({ ...l, linhas: Number(l.linhas) }));
 }
 
-/** Aliquotas por NCM (sem EX; se o NCM so tiver linha com EX, usa a primeira). */
+/** NCM generico da tabela IBPT ("PRODUTO NAO ESPECIFICADO NA LISTA DE NCM"): reserva pra NCM fora da lista. */
+const NCM_GENERICO = "00000000";
+
+/** Aliquotas por NCM (sem EX; se o NCM so tiver linha com EX, usa a primeira). NCM fora da tabela usa a linha generica 00000000. */
 export async function aliquotasIbpt(uf: string, ncms: string[]): Promise<Map<string, AliquotaIbpt>> {
   const lista = [...new Set(ncms.map((n) => n.replace(/\D/g, "")).filter((n) => n.length === 8))];
   const mapa = new Map<string, AliquotaIbpt>();
@@ -122,11 +125,17 @@ export async function aliquotasIbpt(uf: string, ncms: string[]): Promise<Map<str
   const linhas = await db
     .select()
     .from(ibptAliquotas)
-    .where(and(eq(ibptAliquotas.uf, uf.toUpperCase()), inArray(ibptAliquotas.ncm, lista)))
+    .where(and(eq(ibptAliquotas.uf, uf.toUpperCase()), inArray(ibptAliquotas.ncm, [...lista, NCM_GENERICO])))
     .orderBy(ibptAliquotas.ex);
+  const porNcm = new Map<string, AliquotaIbpt>();
   for (const l of linhas) {
-    if (mapa.has(l.ncm)) continue; // ex "" vem primeiro na ordenacao
-    mapa.set(l.ncm, { nacional: l.nacional_federal, importados: l.importados_federal, estadual: l.estadual, municipal: l.municipal, chave: l.chave, versao: l.versao, fonte: l.fonte });
+    if (porNcm.has(l.ncm)) continue; // ex "" vem primeiro na ordenacao
+    porNcm.set(l.ncm, { nacional: l.nacional_federal, importados: l.importados_federal, estadual: l.estadual, municipal: l.municipal, chave: l.chave, versao: l.versao, fonte: l.fonte });
+  }
+  const generico = porNcm.get(NCM_GENERICO);
+  for (const ncm of lista) {
+    const a = porNcm.get(ncm) ?? generico;
+    if (a) mapa.set(ncm, a);
   }
   return mapa;
 }
