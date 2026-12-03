@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Filter, Printer } from "lucide-react";
+import { Filter, Loader2, Printer } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateRangePicker } from "@/components/order-list/date-range-picker";
 import type { listarNotasFiscais } from "@/db/queries/nfce";
+import { imprimirPdfTermico, mensagemErroQZ } from "@/lib/impressao-qz";
 
 type Dados = Awaited<ReturnType<typeof listarNotasFiscais>>;
 
@@ -60,6 +61,19 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
   const [dados, setDados] = useState(dadosIniciais);
   const [carregando, setCarregando] = useState(false);
   const primeiraRenderRef = useRef(true);
+  const [imprimindo, setImprimindo] = useState<number | null>(null);
+
+  /* Mesma impressora termica dos pedidos (QZ Tray). Se nao der, oferece abrir o PDF. */
+  async function imprimir(pedidoId: number, pdfUrl: string) {
+    setImprimindo(pedidoId);
+    try {
+      toast.success(await imprimirPdfTermico(pdfUrl));
+    } catch (e) {
+      toast.error(mensagemErroQZ(e), { action: { label: "Abrir PDF", onClick: () => window.open(pdfUrl, "_blank", "noreferrer") } });
+    } finally {
+      setImprimindo(null);
+    }
+  }
 
   async function carregar() {
     setCarregando(true);
@@ -190,14 +204,14 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
                       </TableCell>
                       <TableCell>
                         {n.pdfUrl ? (
-                          <a
-                            href={n.pdfUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+                          <button
+                            type="button"
+                            disabled={imprimindo === n.pedidoId}
+                            onClick={() => void imprimir(n.pedidoId, n.pdfUrl!)}
+                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary disabled:opacity-60"
                           >
-                            <Printer size={12} /> Imprimir NFC-e
-                          </a>
+                            {imprimindo === n.pedidoId ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />} Imprimir NFC-e
+                          </button>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
                         )}

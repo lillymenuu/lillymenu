@@ -761,6 +761,37 @@ export async function imprimirManual(pedidoId: string | number, lojaNome: string
   return imprimirEmOutroComputador(pedidoId, outros);
 }
 
+/* DANFE NFC-e (PDF ja pronto) na impressora termica deste computador, pelas mesmas impressoras
+   do botao "Imprimir" do pedido (PDV/ambos; sem nenhuma, qualquer uma vinculada aqui). O QZ Tray
+   desenha o PDF na largura do papel do perfil. Sem impressora vinculada aqui, lanca. */
+export async function imprimirPdfTermico(url: string): Promise<string> {
+  const daLoja = (await perfisAtuais()).filter((p) => p.qzPrinterName);
+  let perfis = daLoja.filter((p) => p.usoPara === "pdv" || p.usoPara === "ambos");
+  if (!perfis.length) perfis = daLoja;
+  if (!perfis.length) throw new Error("Nenhuma impressora vinculada neste computador. Configure em Configurações > Impressão.");
+
+  const resp = await fetch(url, { cache: "no-store" });
+  if (!resp.ok) throw new Error("Não foi possível carregar o PDF da nota.");
+  const bytes = new Uint8Array(await resp.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const base64 = btoa(bin);
+
+  await garantirConexao();
+  const qz = await carregarQZ();
+  for (const perfil of perfis) {
+    const config = qz.configs.create(perfil.qzPrinterName, {
+      copies: Math.max(1, perfil.copias || 1),
+      units: "mm",
+      size: { width: perfil.papel === "80mm" ? 80 : 58 }, // altura sai da proporcao do PDF (tira continua)
+      margins: 0,
+      scaleContent: true,
+    });
+    await qz.print(config, [{ type: "pixel", format: "pdf", flavor: "base64", data: base64 }]);
+  }
+  return `NFC-e enviada para ${nomesDe(perfis)}.`;
+}
+
 /* Impressao ao fechar venda no PDV/garcom — best-effort, nunca lanca. So as impressoras com
    "impressao automatica" ligada, a menos que forcar (botao "Finalizar e imprimir").
    Impressoras vinculadas aqui imprimem aqui; as outras vao pela fila (sem esperar). */
