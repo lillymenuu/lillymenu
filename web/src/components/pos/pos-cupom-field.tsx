@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, Tag, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatBRL } from "@/components/ordermanager/constants";
 
 export type CupomDisponivel = {
@@ -88,34 +88,31 @@ export function PosCupomField({
   const lista = filtro ? cupons.filter((c) => c.codigo.includes(filtro)) : cupons;
 
   return (
-    <div className="rounded-xl border">
-      <div className="relative">
-        <Tag className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={codigo}
-          onChange={(e) => {
-            setCodigo(e.target.value.toUpperCase());
-            setAberto(true);
-          }}
-          onClick={() => setAberto((v) => !v)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") aplicar(codigo);
-            if (e.key === "Escape") setAberto(false);
-          }}
-          placeholder="Selecione um cupom de desconto"
-          disabled={validando}
-          className="h-12 rounded-xl border-0 pr-9 pl-10 text-sm uppercase placeholder:normal-case"
-        />
-        <ChevronDown
-          className={`pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground transition-transform ${aberto ? "rotate-180" : ""}`}
-        />
-      </div>
-
-      {aberto ? (
-        <div className="max-h-56 overflow-y-auto border-t p-1.5">
+    <Popover
+      open={aberto}
+      onOpenChange={(v) => {
+        setAberto(v);
+        if (!v) setCodigo("");
+      }}
+    >
+      <PopoverTrigger
+        disabled={validando}
+        className="flex h-12 w-full items-center gap-2 rounded-xl border bg-transparent px-3.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-muted/40 disabled:opacity-60 data-popup-open:bg-muted/40"
+      >
+        <Tag className="size-4 shrink-0" />
+        <span className="flex-1 truncate">Selecione um cupom de desconto</span>
+        <ChevronDown className={`size-4 shrink-0 transition-transform duration-200 ${aberto ? "rotate-180" : ""}`} />
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        sideOffset={6}
+        initialFocus={false}
+        className="w-(--anchor-width) min-w-64 p-1.5 shadow-lg data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2"
+      >
+        <div className="scrollbar-hidden max-h-[min(15rem,var(--available-height))] overflow-y-auto">
           {lista.length === 0 ? (
             <p className="px-2.5 py-2 text-xs text-muted-foreground">
-              Nenhum cupom com esse código na lista. Aperte Enter para validar mesmo assim.
+              {filtro ? "Nenhum cupom com esse código. Aperte Enter para validar mesmo assim." : "Nenhum cupom disponível."}
             </p>
           ) : (
             lista.map((c) => {
@@ -126,11 +123,11 @@ export function PosCupomField({
                   type="button"
                   disabled={validando || falta > 0}
                   onClick={() => aplicar(c.codigo)}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">{c.codigo}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block truncate text-xs text-muted-foreground">
                       {descricaoCupom(c)}
                       {c.minimo > 0 ? ` · mín. ${formatBRL(c.minimo)}` : ""}
                       {c.primeira_compra ? " · 1ª compra" : ""}
@@ -144,7 +141,26 @@ export function PosCupomField({
             })
           )}
         </div>
-      ) : null}
-    </div>
+        <div className="mt-1.5 border-t pt-1.5">
+          <input
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                aplicar(codigo);
+              }
+            }}
+            name="pdv-cupom-busca"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="Buscar ou digitar o código"
+            disabled={validando}
+            className="h-9 w-full rounded-lg bg-muted/60 px-3 text-sm uppercase outline-none placeholder:normal-case placeholder:text-muted-foreground/80"
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
