@@ -788,10 +788,17 @@ export function OrderDetailDialog({
                         <span>{formatBRL(pedido.cashback_valor)}</span>
                       </div>
                     )}
+                    {/* Cupom e desconto manual nao se somam: com cupom, o desconto gravado e o do cupom. */}
                     {Number(pedido.desconto) > 0 && (
                       <div className="flex items-center justify-between font-normal text-muted-foreground">
-                        <span>Desconto</span>
+                        <span>{pedido.cupom ? `Desconto do cupom ${pedido.cupom}` : "Desconto aplicado na hora"}</span>
                         <span>-{formatBRL(pedido.desconto)}</span>
+                      </div>
+                    )}
+                    {pedido.cupom && !(Number(pedido.desconto) > 0) && (
+                      <div className="flex items-center justify-between font-normal text-muted-foreground">
+                        <span>Cupom {pedido.cupom}</span>
+                        <span>Frete grátis</span>
                       </div>
                     )}
                     {Number(pedido.taxa_entrega) > 0 && (
