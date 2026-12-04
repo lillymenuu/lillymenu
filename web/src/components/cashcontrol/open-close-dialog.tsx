@@ -128,7 +128,7 @@ export function OpenCloseDialog({
                 value={saldoFinal}
                 readOnly={calcAberta}
                 onChange={(e) => setSaldoFinal(e.target.value)}
-                className={`h-10 rounded-full border-0 bg-muted/60 px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-primary/60 ${calcAberta ? "w-full text-muted-foreground sm:w-56" : "w-full"}`}
+                className={`h-10 rounded-full border-0 bg-muted/60 px-4 text-sm outline-none ${calcAberta ? "w-full text-muted-foreground sm:w-56" : "w-full"}`}
               />
             </div>
             <div className="flex items-center justify-between">
@@ -141,7 +141,7 @@ export function OpenCloseDialog({
                 onChange={(e) => setObservacoes(e.target.value)}
                 placeholder="Observação do fechamento (opcional)"
                 rows={3}
-                className="w-full rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-primary/60"
+                className="w-full rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70"
               />
             )}
           </div>

@@ -291,7 +291,7 @@ export function SaSuporte({ conversasIniciais, phpAdminUrl }: { conversasIniciai
               <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-semibold text-white">{totalNaoLidas} não lidas</span>
             )}
           </div>
-          <div className="flex items-center gap-2 rounded-full border bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <div className="flex items-center gap-2 rounded-full border bg-background px-3">
             <Search size={15} className="text-muted-foreground" />
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar loja..." className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </div>
@@ -471,7 +471,7 @@ export function SaSuporte({ conversasIniciais, phpAdminUrl }: { conversasIniciai
                 className="flex items-center gap-2"
               >
                 <input ref={inputArquivoRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => escolherArquivo(e.target.files?.[0])} />
-                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border bg-background px-3 py-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border bg-background px-3 py-1.5">
                   <button type="button" onClick={() => inputArquivoRef.current?.click()} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Anexar imagem" title="Anexar imagem">
                     <ImagePlus size={18} />
                   </button>

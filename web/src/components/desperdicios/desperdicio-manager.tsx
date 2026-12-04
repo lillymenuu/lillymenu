@@ -477,7 +477,7 @@ export function DesperdicioManager({ dadosIniciais }: { dadosIniciais: Desperdic
                 setPagina(1);
               }}
               placeholder="Buscar item..."
-              className="h-9 w-full rounded-full border-0 bg-muted/60 pr-4 pl-9 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="h-9 w-full rounded-full border-0 bg-muted/60 pr-4 pl-9 text-sm outline-none"
             />
           </div>
           <Select

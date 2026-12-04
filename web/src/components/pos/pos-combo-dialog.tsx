@@ -425,7 +425,7 @@ export function PosComboDialog({
                 value={obs}
                 onChange={(e) => setObs(e.target.value)}
                 placeholder="Ex.: sem cebola, molho à parte..."
-                className="w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70"
               />
             </label>
             <p className="text-[11px] text-muted-foreground/80">Quantidade mínima 1x</p>

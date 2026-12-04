@@ -94,7 +94,7 @@ export function PosProdutoDialog({
                 onChange={(e) => setObservacoes(e.target.value)}
                 placeholder="Ex.: sem cebola, molho à parte..."
                 rows={2}
-                className="w-full resize-none rounded-2xl border bg-background px-3.5 py-3 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="w-full resize-none rounded-2xl border bg-background px-3.5 py-3 text-sm outline-none placeholder:text-muted-foreground/70"
               />
             </label>
           </div>

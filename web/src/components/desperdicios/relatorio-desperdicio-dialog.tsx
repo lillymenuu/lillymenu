@@ -179,7 +179,7 @@ export function RelatorioDesperdicioDialog({
               onChange={(e) => setBusca(e.target.value)}
               maxLength={80}
               placeholder="Ex.: empadão"
-              className="h-9 w-full rounded-full border-0 bg-muted/60 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="h-9 w-full rounded-full border-0 bg-muted/60 px-3.5 text-sm outline-none"
             />
           </div>
         </div>

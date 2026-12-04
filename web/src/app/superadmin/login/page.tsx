@@ -70,7 +70,7 @@ export default function SuperadminLoginPage() {
 
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Email ou usuário
-            <span className="flex items-center gap-2 rounded-lg border bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+            <span className="flex items-center gap-2 rounded-lg border bg-background px-3">
               <User size={16} className="text-muted-foreground" />
               <input
                 type="text"
@@ -85,7 +85,7 @@ export default function SuperadminLoginPage() {
 
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Senha
-            <span className="flex items-center gap-2 rounded-lg border bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+            <span className="flex items-center gap-2 rounded-lg border bg-background px-3">
               <Lock size={16} className="text-muted-foreground" />
               <input
                 type={mostrar ? "text" : "password"}

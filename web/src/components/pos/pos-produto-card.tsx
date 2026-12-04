@@ -112,7 +112,7 @@ export function PosProdutoCard({
             onFocus={(e) => e.target.select()}
             onBlur={confirmarTexto}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            className="w-7 shrink-0 rounded-md border-0 bg-transparent text-center text-sm font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed"
+            className="w-7 shrink-0 rounded-md border-0 bg-transparent text-center text-sm font-semibold tabular-nums outline-none disabled:cursor-not-allowed"
           />
         )}
         <button

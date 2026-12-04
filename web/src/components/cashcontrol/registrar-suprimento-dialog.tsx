@@ -100,7 +100,7 @@ export function RegistrarSuprimentoDialog({
               placeholder="Opcional"
               rows={3}
               maxLength={255}
-              className="w-full rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-primary/60"
+              className="w-full rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70"
             />
           </div>
 

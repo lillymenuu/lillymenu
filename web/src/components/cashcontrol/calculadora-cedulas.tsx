@@ -35,7 +35,7 @@ export function CalculadoraCedulas({
             value={contagem[c] ?? ""}
             onChange={(e) => onChange({ ...contagem, [c]: e.target.value.replace(/\D/g, "").slice(0, 5) })}
             onFocus={(e) => e.target.select()}
-            className="h-10 w-full min-w-0 rounded-xl border bg-background px-3 text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-primary/60"
+            className="h-10 w-full min-w-0 rounded-xl border bg-background px-3 text-sm tabular-nums outline-none"
           />
         </div>
       ))}

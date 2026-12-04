@@ -99,7 +99,7 @@ export function ConfigurarDiasDialog({
                 type="time"
                 value={ini}
                 onChange={(e) => setIni(e.target.value)}
-                className="h-10 w-full rounded-full border-0 bg-muted/60 pr-5 pl-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-primary/60"
+                className="h-10 w-full rounded-full border-0 bg-muted/60 pr-5 pl-4 text-sm outline-none"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -109,7 +109,7 @@ export function ConfigurarDiasDialog({
                 type="time"
                 value={fim}
                 onChange={(e) => setFim(e.target.value)}
-                className="h-10 w-full rounded-full border-0 bg-muted/60 pr-5 pl-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-primary/60"
+                className="h-10 w-full rounded-full border-0 bg-muted/60 pr-5 pl-4 text-sm outline-none"
               />
             </div>
           </div>

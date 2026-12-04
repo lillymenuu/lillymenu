@@ -509,7 +509,7 @@ export function WhatslillyManager({ dadosIniciais }: { dadosIniciais: WlConversa
                   }}
                   placeholder="Digite uma mensagem"
                   rows={1}
-                  className="max-h-[120px] min-h-9 flex-1 resize-none rounded-2xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="max-h-[120px] min-h-9 flex-1 resize-none rounded-2xl border bg-background px-3 py-2 text-sm outline-none"
                 />
                 <button
                   type="button"

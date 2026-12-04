@@ -396,7 +396,7 @@ export function SuporteChat({
             className="hidden"
             onChange={(e) => escolherArquivo(e.target.files?.[0])}
           />
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border bg-background px-3 py-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border bg-background px-3 py-1.5">
             <button
               type="button"
               onClick={() => inputArquivoRef.current?.click()}

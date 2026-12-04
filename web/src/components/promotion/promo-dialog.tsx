@@ -174,7 +174,7 @@ export function PromoDialog({
                 onChange={(e) => setDescricao(e.target.value)}
                 rows={3}
                 placeholder="Alguma informação extra sobre essa promoção..."
-                className="rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-primary/60"
+                className="rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70"
               />
             </div>
 

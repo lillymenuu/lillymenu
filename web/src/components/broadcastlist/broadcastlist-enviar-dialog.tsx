@@ -115,7 +115,7 @@ export function BroadcastlistEnviarDialog({
               placeholder="Ex: Hoje tem 10% de desconto em todos os produtos! Aproveite 🎉"
               rows={5}
               disabled={enviando}
-              className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
+              className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm outline-none disabled:opacity-60"
             />
           </div>
 

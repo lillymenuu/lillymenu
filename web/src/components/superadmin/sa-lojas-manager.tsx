@@ -117,7 +117,7 @@ export function SaLojasManager({ inicial, phpAdminUrl }: { inicial: SaLojasRespo
 
         <TabsContent value="lojas" className="mt-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+            <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border bg-background px-3">
               <Search size={16} className="text-muted-foreground" />
               <input
                 value={busca}
@@ -192,7 +192,7 @@ export function SaLojasManager({ inicial, phpAdminUrl }: { inicial: SaLojasRespo
         </TabsContent>
 
         <TabsContent value="leads" className="mt-4 flex flex-col gap-3">
-          <div className="flex max-w-md items-center gap-2 rounded-lg border bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <div className="flex max-w-md items-center gap-2 rounded-lg border bg-background px-3">
             <Search size={16} className="text-muted-foreground" />
             <input value={buscaLead} onChange={(e) => setBuscaLead(e.target.value)} placeholder="Pesquisar lead" className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </div>

@@ -31,7 +31,7 @@ type ItemForm = {
   custo: string; // decimal "7.5" (formato do MoneyInput)
 };
 
-const CAMPO = "h-9 w-full rounded-full border-0 bg-muted/60 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+const CAMPO = "h-9 w-full rounded-full border-0 bg-muted/60 px-3.5 text-sm outline-none";
 const TIPOS_AVULSA = TIPOS.filter((t) => t.id !== "produto_vencido");
 
 /* Data de hoje no relogio do aparelho (o mesmo da loja; ver configuracoes.fuso_horario). */
@@ -274,7 +274,7 @@ export function LancarPerdaDialog({
                     inputMode="decimal"
                     value={i.quantidade}
                     onChange={(e) => atualizar(i.chave, { quantidade: e.target.value.replace(/[^\d,.]/g, "").slice(0, 9) })}
-                    className="h-8 w-full rounded-full border-0 bg-muted/60 px-3 text-center text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    className="h-8 w-full rounded-full border-0 bg-muted/60 px-3 text-center text-xs tabular-nums outline-none"
                   />
                 </div>
                 <div>

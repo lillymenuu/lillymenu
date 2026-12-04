@@ -406,7 +406,7 @@ function TelaCardapio({ pos, qtdItens, onVerCarrinho }: { pos: Pos; qtdItens: nu
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar por nome ou código"
               enterKeyHint="search"
-              className="h-11 w-full rounded-full bg-muted/70 pr-9 pl-10 text-base outline-none placeholder:text-sm placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-primary/50"
+              className="h-11 w-full rounded-full bg-muted/70 pr-9 pl-10 text-base outline-none placeholder:text-sm placeholder:text-muted-foreground/80"
             />
             {busca ? (
               <button
@@ -838,7 +838,7 @@ function TelaDetalhes({ pos }: { pos: Pos }) {
                       inputMode="numeric"
                       placeholder="CPF/CNPJ na nota (opcional)"
                       aria-invalid={cpfInvalido}
-                      className="h-12 w-full rounded-xl border px-3.5 text-base outline-none placeholder:text-sm placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-primary/50 aria-invalid:border-destructive"
+                      className="h-12 w-full rounded-xl border px-3.5 text-base outline-none placeholder:text-sm placeholder:text-muted-foreground/80 aria-invalid:border-destructive"
                     />
                     {cpfInvalido ? <p className="mt-1 text-xs text-destructive">CPF/CNPJ inválido.</p> : null}
                   </div>

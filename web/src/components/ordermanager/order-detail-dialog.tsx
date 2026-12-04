@@ -935,7 +935,7 @@ export function OrderDetailDialog({
               placeholder="Motivo do cancelamento (mínimo 15 caracteres)"
               maxLength={255}
               rows={3}
-              className="block w-full resize-none rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="block w-full resize-none rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none"
             />
           </span>
         }

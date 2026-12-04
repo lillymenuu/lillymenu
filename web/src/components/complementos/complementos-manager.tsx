@@ -147,7 +147,7 @@ export function ComplementosManager({
               <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" size={15} />
               <input
                 aria-label="Pesquisar grupo ou item"
-                className="h-9 w-full rounded-full border bg-muted/60 pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
+                className="h-9 w-full rounded-full border bg-muted/60 pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground"
                 placeholder="Pesquisar grupo ou item"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}

@@ -129,7 +129,7 @@ export function CodigoAcesso({ onVoltar, onEntrou }: { onVoltar: () => void; onE
             onFocus={(e) => e.target.select()}
             className={cn(
               "size-13 rounded-2xl border bg-background text-center text-xl font-semibold uppercase outline-none transition-colors",
-              "focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:opacity-60",
+              " disabled:opacity-60",
               erro ? "border-red-300" : d ? "border-neutral-400" : "border-border"
             )}
           />

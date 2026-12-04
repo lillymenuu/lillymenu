@@ -111,7 +111,7 @@ export function DateRangePicker({
       }}
     >
       <PopoverTrigger
-        className="flex h-8 w-44 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-8 w-44 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none"
       >
         <CalendarDays size={14} className="shrink-0 text-muted-foreground" />
         <span className="truncate">{rotulo}</span>

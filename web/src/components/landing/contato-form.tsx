@@ -89,7 +89,7 @@ export function ContatoForm() {
           rows={6}
           required
           placeholder="Conte pra gente o que você precisa"
-          className="w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
+          className="w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors placeholder:text-muted-foreground md:text-sm"
         />
       </div>
 

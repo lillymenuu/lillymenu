@@ -725,7 +725,7 @@ function ComboFormCorpo({
               }
               rows={3}
               placeholder="Ex.: um salgado + uma sobremesa à sua escolha"
-              className="resize-none rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-primary/40"
+              className="resize-none rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/70"
             />
             <span className="text-xs text-muted-foreground">
               {descricao.length}/{DESCRICAO_MAX}

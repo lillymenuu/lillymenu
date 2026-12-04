@@ -113,7 +113,7 @@ export function PosClienteSection({
                 value={busca}
                 onFocus={abrirCombo}
                 onChange={(e) => handleBuscaChange(e.target.value)}
-                className="h-10 w-full rounded-full border-0 bg-muted/60 pr-9 pl-9 text-sm outline-none transition-colors placeholder:text-xs placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-primary/60"
+                className="h-10 w-full rounded-full border-0 bg-muted/60 pr-9 pl-9 text-sm outline-none transition-colors placeholder:text-xs placeholder:text-muted-foreground/70"
               />
               <ChevronDown
                 className={cn(

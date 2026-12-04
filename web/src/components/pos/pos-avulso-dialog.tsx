@@ -82,7 +82,7 @@ export function PosAvulsoDialog({
               value={observacoes}
               onChange={(e) => setObservacoes(e.target.value)}
               rows={2}
-              className="w-full rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-xs placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-primary/60"
+              className="w-full rounded-2xl border-0 bg-muted/60 px-4 py-2.5 text-sm outline-none placeholder:text-xs placeholder:text-muted-foreground/70"
             />
           </div>
           <div className="flex items-center justify-between">
