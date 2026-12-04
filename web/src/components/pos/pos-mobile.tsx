@@ -858,7 +858,7 @@ function TelaDetalhes({ pos }: { pos: Pos }) {
             <>
               <LinhaValor rotulo="Subtotal" valor={formatBRL(cart.subtotal)} />
               {pos.taxaEntrega > 0 ? <LinhaValor rotulo="Taxa de entrega" valor={formatBRL(pos.taxaEntrega)} /> : null}
-              {(pos.cupom?.valor ?? 0) > 0 ? <LinhaValor rotulo="Cupom" valor={`-${formatBRL(pos.cupom!.valor)}`} destaque /> : null}
+              {(pos.cupom?.valor ?? 0) > 0 ? <LinhaValor rotulo={`Cupom (${pos.cupom!.codigo})`} valor={`-${formatBRL(pos.cupom!.valor)}`} destaque /> : null}
               {pos.cashbackResumoNum > 0 ? <LinhaValor rotulo="Cashback" valor={`-${formatBRL(pos.cashbackResumoNum)}`} destaque /> : null}
             </>
           ) : null}

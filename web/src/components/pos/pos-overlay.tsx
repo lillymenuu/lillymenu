@@ -299,6 +299,12 @@ export function PosOverlay({
                         <span>{formatBRL(taxaEntrega)}</span>
                       </div>
                     ) : null}
+                    {cupom && cupom.valor > 0 ? (
+                      <div className="flex justify-between text-emerald-600">
+                        <span>Cupom ({cupom.codigo})</span>
+                        <span>-{formatBRL(cupom.valor)}</span>
+                      </div>
+                    ) : null}
                     {cashbackResumoNum > 0 ? (
                       <div className="flex justify-between text-emerald-600">
                         <span>Cashback usado</span>
