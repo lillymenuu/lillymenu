@@ -804,6 +804,7 @@ function TelaDetalhes({ pos }: { pos: Pos }) {
                     tipoPedido={tipoPedido}
                     clienteId={cliente?.id ?? null}
                     cupom={pos.cupom}
+                    cupons={pos.cuponsDisponiveis}
                     onCupomChange={pos.setCupom}
                   />
                 ) : null}

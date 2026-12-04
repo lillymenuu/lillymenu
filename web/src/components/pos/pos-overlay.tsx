@@ -92,6 +92,7 @@ export function PosOverlay({
     finalizando,
     pagamentoConfig,
     temCupomDisponivel,
+    cuponsDisponiveis,
     entregaModalAberto,
     setEntregaModalAberto,
     setTaxaEntregaCalculada,
@@ -317,6 +318,7 @@ export function PosOverlay({
                       tipoPedido={tipoPedido}
                       clienteId={cliente?.id ?? null}
                       cupom={cupom}
+                      cupons={cuponsDisponiveis}
                       onCupomChange={setCupom}
                     />
                   ) : null}

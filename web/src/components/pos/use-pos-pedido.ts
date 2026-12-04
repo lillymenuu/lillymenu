@@ -23,6 +23,7 @@ import { usePosReservaEstoque } from "@/components/pos/use-pos-reserva";
 import type { PosEndereco } from "@/components/pos/pos-tipo-pedido";
 import type { PosPagamentoDados } from "@/components/pos/pos-pagamento-panel";
 import type { AgendamentoConfig } from "@/lib/agendamento";
+import type { CupomDisponivel } from "@/components/pos/pos-cupom-field";
 
 export const ENDERECO_VAZIO: PosEndereco = { rua: "", numero: "", bairro: "", cidade: "", cep: "", complemento: "" };
 
@@ -100,7 +101,8 @@ export function usePosPedido({
     taxaDebito: number;
     taxaVoucher: number;
   }>({ fiadoAtivo: false, taxaCredito: 0, taxaDebito: 0, taxaVoucher: 0 });
-  const [temCupomDisponivel, setTemCupomDisponivel] = useState(false);
+  const [cuponsDisponiveis, setCuponsDisponiveis] = useState<CupomDisponivel[]>([]);
+  const temCupomDisponivel = cuponsDisponiveis.length > 0;
 
   const [entregaModalAberto, setEntregaModalAberto] = useState(false);
   const [taxaEntregaCalculada, setTaxaEntregaCalculada] = useState<number | null>(null);
@@ -164,10 +166,16 @@ export function usePosPedido({
         if (cup.ok) {
           // Mesma regra do legado: cupom so aparece se houver pelo menos um
           // ativo e ainda nao esgotado (quantidade_total=0 = ilimitado).
-          const disponivel = (cup.cupons as { ativo: boolean; quantidade_total: number; quantidade_usada: number }[]).some(
-            (c) => c.ativo && (c.quantidade_total === 0 || c.quantidade_usada < c.quantidade_total)
-          );
-          setTemCupomDisponivel(disponivel);
+          const disponiveis = (cup.cupons as (CupomDisponivel & { ativo: boolean; quantidade_total: number; quantidade_usada: number })[])
+            .filter((c) => c.ativo && (c.quantidade_total === 0 || c.quantidade_usada < c.quantidade_total))
+            .map((c) => ({
+              codigo: c.codigo,
+              tipo: c.tipo,
+              desconto: Number(c.desconto) || 0,
+              minimo: Number(c.minimo) || 0,
+              primeira_compra: Boolean(c.primeira_compra),
+            }));
+          setCuponsDisponiveis(disponiveis);
         }
       })
       .finally(() => setCarregandoInicial(false));
@@ -602,6 +610,7 @@ export function usePosPedido({
     finalizando,
     pagamentoConfig,
     temCupomDisponivel,
+    cuponsDisponiveis,
     entregaModalAberto,
     setEntregaModalAberto,
     setTaxaEntregaCalculada,
