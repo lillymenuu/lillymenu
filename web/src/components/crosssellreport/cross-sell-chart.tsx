@@ -45,7 +45,7 @@ export function CrossSellChart({ dados }: { dados: CrossSellPorDia[] }) {
           <ChartTooltip content={<ChartTooltipContent formatter={(value) => formatBRL(Number(value))} />} />
           <Area
             dataKey="valor"
-            type="natural"
+            type="monotone"
             fill="url(#fillCrossSell)"
             stroke="#9c5523"
             strokeWidth={2.5}

@@ -132,7 +132,7 @@ export function DashboardChart({
         config={chartConfig}
         className={cn("aspect-auto h-64 w-full transition-opacity duration-300 ease-out", carregando && "opacity-40")}
       >
-        <AreaChart data={data} margin={{ top: 32, left: 4, right: 4 }}>
+        <AreaChart data={data} margin={{ top: 32, left: 20, right: 20, bottom: 4 }}>
           <defs>
             <linearGradient id="fillMetric" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#9c5523" stopOpacity={0.35} />
@@ -144,7 +144,7 @@ export function DashboardChart({
           <Area
             key={periodoAtual}
             dataKey={metric}
-            type="natural"
+            type="monotone"
             fill="url(#fillMetric)"
             stroke="#9c5523"
             strokeWidth={2.5}
