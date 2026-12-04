@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, msg: "Corpo invalido" }, { status: 400 });
   }
 
-  const { loja_id, codigo, subtotal, tipo, taxa, cliente_id, telefone } = body as Record<string, unknown>;
+  const { loja_id, codigo, subtotal, tipo, taxa, cliente_id, telefone, etapa } = body as Record<string, unknown>;
   if (!loja_id || !codigo) {
     return NextResponse.json({ ok: false, msg: "Parametros invalidos" }, { status: 400 });
   }
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     taxaEntrega: taxa !== undefined ? Number(taxa) : undefined,
     clienteId: cliente_id !== undefined ? Number(cliente_id) : undefined,
     telefone: typeof telefone === "string" ? telefone : undefined,
+    adiarPrimeiraCompra: etapa === "carrinho",
   });
 
   if (!resultado.ok) return NextResponse.json(resultado);

@@ -129,6 +129,9 @@ function jsonOuVazio<T extends object>(raw: string, fallback: T): T {
 export type SemanaHorarioDia = { dia: string; hoje: boolean; aberto: boolean; inicio: string; fim: string; fechaBreve: boolean };
 export type AgendHorario = { inicio: string; fim: string };
 
+/** Cupom marcado como publico no admin: listado no carrinho pro cliente aplicar com um clique. */
+export type CupomPublicoLoja = { codigo: string; tipo: "percent" | "valor" | "frete"; desconto: number; minimo: number; primeiraCompra: boolean };
+
 export type PerfilLoja = {
   mesaId: number;
   mesaNome: string | null;
@@ -176,6 +179,7 @@ export type PerfilLoja = {
   cashbackPct: number;
   cashbackAtivo: boolean;
   cuponsAtivo: boolean;
+  cuponsPublicos: CupomPublicoLoja[];
   avaliacaoMedia: number;
   avaliacaoTotal: number;
   lojaAberta: boolean;
@@ -377,6 +381,22 @@ export async function montarPerfilLoja(lojaId: number, opts: { mesaNumero?: numb
 
   const [{ n: cuponsCount }] = await db.select({ n: sql<string>`count(*)` }).from(cupons).where(and(eq(cupons.loja_id, lojaId), eq(cupons.ativo, true)));
   const cuponsAtivo = Number(cuponsCount) > 0;
+  const cuponsPublicos: CupomPublicoLoja[] = cuponsAtivo
+    ? (
+        await db
+          .select({ codigo: cupons.codigo, tipo: cupons.tipo, desconto: cupons.desconto, minimo: cupons.minimo, primeiraCompra: cupons.primeira_compra })
+          .from(cupons)
+          .where(
+            and(
+              eq(cupons.loja_id, lojaId),
+              eq(cupons.ativo, true),
+              eq(cupons.publico, true),
+              sql`(${cupons.quantidade_total} = 0 or ${cupons.quantidade_usada} < ${cupons.quantidade_total})`
+            )
+          )
+          .orderBy(cupons.minimo, cupons.codigo)
+      ).map((c) => ({ ...c, tipo: c.tipo === "valor" || c.tipo === "frete" ? c.tipo : "percent", desconto: Number(c.desconto) || 0, minimo: Number(c.minimo) || 0 }))
+    : [];
 
   const [avRow] = await db.select({ media: sql<string>`round(avg(${avaliacoes.nota}), 1)`, total: sql<string>`count(*)` }).from(avaliacoes).where(eq(avaliacoes.loja_id, lojaId));
   const avaliacaoTotal = Number(avRow?.total ?? 0);
@@ -571,6 +591,7 @@ export async function montarPerfilLoja(lojaId: number, opts: { mesaNumero?: numb
     cashbackPct,
     cashbackAtivo,
     cuponsAtivo,
+    cuponsPublicos,
     avaliacaoMedia,
     avaliacaoTotal,
     lojaAberta,

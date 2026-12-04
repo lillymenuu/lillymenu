@@ -14,6 +14,8 @@ export type ValidarCupomInput = {
   taxaEntrega?: number;
   clienteId?: number;
   telefone?: string;
+  /** Carrinho: o cliente ainda nao se identificou; a regra de primeira compra e conferida ao criar o pedido (pedidoRecalculo). */
+  adiarPrimeiraCompra?: boolean;
 };
 
 export type ValidarCupomResultado =
@@ -44,6 +46,30 @@ export async function validarCupom(input: ValidarCupomInput): Promise<ValidarCup
 
   const tipo = cupom.tipo === "valor" ? "valor" : cupom.tipo === "frete" ? "frete" : "percent";
 
+  function resultadoOk(): ValidarCupomResultado {
+    let valorAplicado: number;
+    if (tipo === "frete") {
+      const tipoPedido = input.tipoPedido ?? "";
+      if (tipoPedido !== "" && tipoPedido !== "entrega" && tipoPedido !== "entrega_agendada") {
+        return { ok: false, msg: "Cupom válido apenas para entregas." };
+      }
+      valorAplicado = Math.max(0, input.taxaEntrega ?? 0);
+    } else {
+      valorAplicado = tipo === "percent" ? Math.round(input.subtotal * (cupom.desconto / 100) * 100) / 100 : cupom.desconto;
+    }
+
+    return {
+      ok: true,
+      codigo: cupom.codigo,
+      tipo,
+      desconto: cupom.desconto,
+      valor: Math.round(valorAplicado * 100) / 100,
+      primeiraCompra: cupom.primeira_compra,
+      publico: cupom.publico,
+      msg: "Cupom aplicado.",
+    };
+  }
+
   if (cupom.primeira_compra) {
     let clienteResolvidoId = input.clienteId ?? 0;
     const telDigitos = apenasDigitos(input.telefone ?? "");
@@ -57,6 +83,7 @@ export async function validarCupom(input: ValidarCupomInput): Promise<ValidarCup
     }
 
     if (clienteResolvidoId <= 0 && telDigitos.length < 8) {
+      if (input.adiarPrimeiraCompra) return resultadoOk();
       return { ok: false, msg: "Informe seu nome e contato para usar este cupom." };
     }
 
@@ -72,25 +99,5 @@ export async function validarCupom(input: ValidarCupomInput): Promise<ValidarCup
     /* telefone valido mas sem cadastro de cliente -> nunca fez pedido, e elegivel */
   }
 
-  let valorAplicado: number;
-  if (tipo === "frete") {
-    const tipoPedido = input.tipoPedido ?? "";
-    if (tipoPedido !== "" && tipoPedido !== "entrega" && tipoPedido !== "entrega_agendada") {
-      return { ok: false, msg: "Cupom válido apenas para entregas." };
-    }
-    valorAplicado = Math.max(0, input.taxaEntrega ?? 0);
-  } else {
-    valorAplicado = tipo === "percent" ? Math.round(input.subtotal * (cupom.desconto / 100) * 100) / 100 : cupom.desconto;
-  }
-
-  return {
-    ok: true,
-    codigo: cupom.codigo,
-    tipo,
-    desconto: cupom.desconto,
-    valor: Math.round(valorAplicado * 100) / 100,
-    primeiraCompra: cupom.primeira_compra,
-    publico: cupom.publico,
-    msg: "Cupom aplicado.",
-  };
+  return resultadoOk();
 }

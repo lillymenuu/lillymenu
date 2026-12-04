@@ -399,15 +399,18 @@ export function StoreCheckoutDialog({
     setCashbackModalAberto(false);
   }
 
-  async function validarCupom() {
-    if (!cupomCodigo.trim()) return;
+  /* Sem codigo explicito, revalida o cupom ja aplicado (o dialog fica montado, entao `cupomCodigo`
+     nao acompanha um cupom escolhido no carrinho). */
+  async function validarCupom(codigoInformado?: string) {
+    const codigo = (codigoInformado ?? cupomAplicado?.codigo ?? cupomCodigo).trim();
+    if (!codigo) return;
     setValidandoCupom(true);
     setCupomErro("");
     try {
       const res = await fetch("/api/store/cupom-validar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ loja_id: perfil.loja_id, codigo: cupomCodigo.trim(), subtotal, tipo, taxa: taxaEntrega, telefone }),
+        body: JSON.stringify({ loja_id: perfil.loja_id, codigo, subtotal, tipo, taxa: taxaEntrega, telefone }),
       });
       const data = await res.json();
       if (data.ok) onCupomAplicadoChange(data as StoreCupomResultado);
@@ -433,6 +436,16 @@ export function StoreCheckoutDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxaEntrega]);
+
+  /* Cupom de primeira compra escolhido no carrinho (antes de saber quem e o cliente): confere assim
+     que o telefone estiver completo, pra avisar ja aqui e nao so ao enviar o pedido. */
+  const telefoneDigitos = telefone.replace(/\D/g, "");
+  useEffect(() => {
+    if (cupomAplicado?.primeira_compra !== 1 || telefoneDigitos.length < 10) return;
+    const t = setTimeout(() => validarCupom(), 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [telefoneDigitos, cupomAplicado?.codigo]);
 
   function enderecoTexto(): string {
     const partes = [rua + (numero ? `, ${numero}` : ""), complemento || null, bairro, cidade + (estado ? `/${estado}` : ""), cep ? `CEP ${cep}` : ""].filter(Boolean);
@@ -864,7 +877,7 @@ export function StoreCheckoutDialog({
                       <label className="mb-1.5 block text-[.72rem] font-semibold tracking-wide text-neutral-500 uppercase">Cupom de desconto</label>
                       <div className="flex gap-2">
                         <input
-                          value={cupomCodigo}
+                          value={cupomAplicado ? cupomAplicado.codigo : cupomCodigo}
                           onChange={(e) => setCupomCodigo(e.target.value.toUpperCase())}
                           placeholder="CODIGO"
                           disabled={!!cupomAplicado}
@@ -875,7 +888,7 @@ export function StoreCheckoutDialog({
                             Remover
                           </button>
                         ) : (
-                          <button type="button" onClick={validarCupom} disabled={validandoCupom} className="shrink-0 rounded-xl border-[1.5px] border-neutral-200 px-4 text-[.82rem] font-semibold text-neutral-600">
+                          <button type="button" onClick={() => validarCupom(cupomCodigo)} disabled={validandoCupom} className="shrink-0 rounded-xl border-[1.5px] border-neutral-200 px-4 text-[.82rem] font-semibold text-neutral-600">
                             {validandoCupom ? <Loader2 size={14} className="animate-spin" /> : "Aplicar"}
                           </button>
                         )}

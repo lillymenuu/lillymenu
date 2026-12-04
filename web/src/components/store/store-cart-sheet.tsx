@@ -98,10 +98,12 @@ export function StoreCartSheet({
   const { brown } = useStoreTheme();
   const lojaId = perfil.loja_id;
   const [sugestoes, setSugestoes] = useState<StoreCrossSellProduto[]>([]);
-  const [cupomAberto, setCupomAberto] = useState(false);
+  const cuponsPublicos = perfil.cuponsPublicos ?? [];
+  // Com cupons publicos a caixa ja vem aberta: o cliente ve os cupons sem precisar procurar.
+  const [cupomAberto, setCupomAberto] = useState(cuponsPublicos.length > 0 && !cupomAplicado);
   const [cupomCodigo, setCupomCodigo] = useState(cupomAplicado?.codigo ?? perfil.cupomPreenchido ?? "");
   const [cupomErro, setCupomErro] = useState("");
-  const [validandoCupom, setValidandoCupom] = useState(false);
+  const [validandoCupom, setValidandoCupom] = useState<string | null>(null);
 
   const desconto = cupomAplicado && cupomAplicado.tipo !== "frete" ? cupomAplicado.valor : 0;
   const total = Math.max(0, subtotal - desconto);
@@ -110,28 +112,41 @@ export function StoreCartSheet({
     [perfil.cashbackAtivo, perfil.cashbackPct, total]
   );
 
-  async function validarCupom() {
-    if (!cupomCodigo.trim()) return;
-    setValidandoCupom(true);
+  /* Um cupom por pedido: aplicar outro troca o atual. `etapa: carrinho` deixa a regra de
+     primeira compra pra quando o cliente informar o telefone (conferida de novo ao criar o pedido). */
+  async function validarCupom(codigoEscolhido?: string, silencioso = false) {
+    const codigo = (codigoEscolhido ?? cupomCodigo).trim().toUpperCase();
+    if (!codigo) return;
+    setValidandoCupom(codigo);
     setCupomErro("");
     try {
       const res = await fetch("/api/store/cupom-validar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ loja_id: lojaId, codigo: cupomCodigo.trim(), subtotal }),
+        body: JSON.stringify({ loja_id: lojaId, codigo, subtotal, etapa: "carrinho" }),
       });
       const data = await res.json();
-      if (data.ok) onCupomAplicadoChange(data as StoreCupomResultado);
-      else {
+      if (data.ok) {
+        onCupomAplicadoChange(data as StoreCupomResultado);
+        setCupomCodigo(data.codigo ?? codigo);
+      } else {
         onCupomAplicadoChange(null);
-        setCupomErro(data.msg ?? "Cupom invalido.");
+        if (!silencioso || cupomAplicado) setCupomErro(data.msg ?? "Cupom invalido.");
       }
     } catch {
-      setCupomErro("Erro ao validar cupom.");
+      if (!silencioso) setCupomErro("Erro ao validar cupom.");
     } finally {
-      setValidandoCupom(false);
+      setValidandoCupom(null);
     }
   }
+
+  /* Percentual e pedido minimo dependem do subtotal: ao mudar o carrinho, confere o cupom de novo. */
+  useEffect(() => {
+    if (!cupomAplicado) return;
+    const t = setTimeout(() => validarCupom(cupomAplicado.codigo, true), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtotal]);
 
   /* Limite da linha: o estoque do produto menos o que as OUTRAS linhas (variacoes, combos) ja consomem. */
   const consumo = useMemo(() => consumoDoCarrinho(itens), [itens]);
@@ -222,12 +237,54 @@ export function StoreCartSheet({
                 </button>
                 {cupomAberto && (
                   <div className="border-t border-neutral-100 p-3">
+                    {!cupomAplicado && cuponsPublicos.length > 0 && (
+                      <div className="mb-3 space-y-1.5">
+                        {cuponsPublicos.map((c) => {
+                          const falta = c.minimo > 0 && subtotal < c.minimo ? c.minimo - subtotal : 0;
+                          const carregando = validandoCupom === c.codigo;
+                          return (
+                            <button
+                              key={c.codigo}
+                              type="button"
+                              disabled={falta > 0 || validandoCupom !== null}
+                              onClick={() => validarCupom(c.codigo)}
+                              className="flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-left transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent"
+                            >
+                              <span className="min-w-0">
+                                <span className="block text-[.82rem] font-bold text-neutral-900">{c.codigo}</span>
+                                <span className="block truncate text-[.72rem] text-neutral-500">
+                                  {c.tipo === "frete"
+                                    ? "Frete grátis na entrega"
+                                    : c.tipo === "percent"
+                                      ? `${Number(c.desconto.toFixed(2)).toLocaleString("pt-BR")}% de desconto`
+                                      : `${formatarPreco(c.desconto)} de desconto`}
+                                  {c.minimo > 0 ? ` · mín. ${formatarPreco(c.minimo)}` : ""}
+                                  {c.primeiraCompra ? " · 1ª compra" : ""}
+                                </span>
+                              </span>
+                              <span className="shrink-0 text-[.76rem] font-semibold" style={{ color: falta > 0 ? undefined : brown }}>
+                                {carregando ? (
+                                  <Loader2 size={14} className="animate-spin" />
+                                ) : falta > 0 ? (
+                                  <span className="text-neutral-500">Faltam {formatarPreco(falta)}</span>
+                                ) : (
+                                  "Aplicar"
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <p className="pt-1 text-[.7rem] text-neutral-400">Tem outro código? Digite abaixo. Vale 1 cupom por pedido.</p>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <input
                         value={cupomCodigo}
                         onChange={(e) => setCupomCodigo(e.target.value.toUpperCase())}
+                        onKeyDown={(e) => e.key === "Enter" && !cupomAplicado && validarCupom()}
                         placeholder="Ex.: 10OFFHOJE"
                         disabled={!!cupomAplicado}
+                        autoComplete="off"
                         className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-base outline-none focus:bg-white"
                       />
                       {cupomAplicado ? (
@@ -236,6 +293,7 @@ export function StoreCartSheet({
                           onClick={() => {
                             onCupomAplicadoChange(null);
                             setCupomCodigo("");
+                            setCupomErro("");
                           }}
                           className="shrink-0 rounded-lg border border-neutral-200 px-3 text-[.78rem] font-semibold text-neutral-600"
                         >
@@ -244,14 +302,21 @@ export function StoreCartSheet({
                       ) : (
                         <button
                           type="button"
-                          onClick={validarCupom}
-                          disabled={validandoCupom}
+                          onClick={() => validarCupom()}
+                          disabled={validandoCupom !== null}
                           className="shrink-0 rounded-lg border border-neutral-200 px-3 text-[.78rem] font-semibold text-neutral-600"
                         >
-                          {validandoCupom ? <Loader2 size={14} className="animate-spin" /> : "Aplicar"}
+                          {validandoCupom !== null && validandoCupom === cupomCodigo.trim().toUpperCase() ? <Loader2 size={14} className="animate-spin" /> : "Aplicar"}
                         </button>
                       )}
                     </div>
+                    {cupomAplicado && (
+                      <p className="mt-1.5 text-[.74rem] text-emerald-600">
+                        {cupomAplicado.tipo === "frete"
+                          ? "Cupom aplicado: frete grátis na entrega."
+                          : `Cupom aplicado: -${formatarPreco(cupomAplicado.valor)}`}
+                      </p>
+                    )}
                     {cupomErro && <p className="mt-1.5 text-[.74rem] text-red-600">{cupomErro}</p>}
                   </div>
                 )}

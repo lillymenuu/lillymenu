@@ -44,6 +44,8 @@ export type StorePerfil = {
   cashbackPct: number;
   cashbackAtivo: boolean;
   cuponsAtivo: boolean;
+  /** Cupons publicos (ativos e nao esgotados), listados no carrinho. */
+  cuponsPublicos: { codigo: string; tipo: "percent" | "valor" | "frete"; desconto: number; minimo: number; primeiraCompra: boolean }[];
   avaliacaoMedia: number;
   avaliacaoTotal: number;
   lojaAberta: boolean;

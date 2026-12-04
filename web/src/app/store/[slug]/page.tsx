@@ -154,6 +154,7 @@ export default async function StorePage({
     cashbackPct: perfilNeon.cashbackPct,
     cashbackAtivo: perfilNeon.cashbackAtivo,
     cuponsAtivo: perfilNeon.cuponsAtivo,
+    cuponsPublicos: perfilNeon.cuponsPublicos,
     avaliacaoMedia: perfilNeon.avaliacaoMedia,
     avaliacaoTotal: perfilNeon.avaliacaoTotal,
     lojaAberta: perfilNeon.lojaAberta,
