@@ -79,6 +79,15 @@ export type SalvarCupomInput = {
 
 const RE_CODIGO = /^[A-Z0-9_-]{3,15}$/;
 
+/* O driver do Neon/Drizzle pode embrulhar o erro do Postgres em `cause`. */
+function codigoErroPg(e: unknown): string | undefined {
+  for (let atual: unknown = e, i = 0; atual && i < 4; atual = (atual as { cause?: unknown }).cause, i++) {
+    const code = (atual as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return undefined;
+}
+
 export async function salvarCupom(lojaId: number, input: SalvarCupomInput): Promise<{ ok: true; id: number } | { ok: false; msg: string }> {
   const id = input.id && input.id > 0 ? input.id : 0;
   const codigo = input.codigo.trim().toUpperCase();
@@ -119,12 +128,18 @@ export async function salvarCupom(lojaId: number, input: SalvarCupomInput): Prom
   const [dup] = await db.select({ id: cupons.id }).from(cupons).where(and(eq(cupons.codigo, codigo), eq(cupons.loja_id, lojaId))).limit(1);
   if (dup) return { ok: false, msg: "Cupom ja cadastrado." };
 
-  const [nova] = await db
-    .insert(cupons)
-    .values({ criado_em: await timestampLoja(lojaId), codigo, tipo, desconto, minimo, quantidade_total: quantidadeTotal, quantidade_usada: 0, ativo, primeira_compra: primeiraCompra, publico, loja_id: lojaId })
-    .returning({ id: cupons.id });
+  try {
+    const [nova] = await db
+      .insert(cupons)
+      .values({ criado_em: await timestampLoja(lojaId), codigo, tipo, desconto, minimo, quantidade_total: quantidadeTotal, quantidade_usada: 0, ativo, primeira_compra: primeiraCompra, publico, loja_id: lojaId })
+      .returning({ id: cupons.id });
 
-  return { ok: true, id: nova.id };
+    return { ok: true, id: nova.id };
+  } catch (e) {
+    /* 23505 = violacao de unicidade (dois cliques ao mesmo tempo, por exemplo) */
+    if (codigoErroPg(e) === "23505") return { ok: false, msg: "Cupom ja cadastrado." };
+    throw e;
+  }
 }
 
 export async function excluirCupom(lojaId: number, id: number): Promise<{ ok: true } | { ok: false; msg: string }> {

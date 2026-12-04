@@ -428,7 +428,7 @@ export const cupons = pgTable(
     loja_id: integer("loja_id").notNull().default(1),
   },
   (t) => [
-    unique("cupons_codigo").on(t.codigo),
+    unique("cupons_loja_codigo").on(t.loja_id, t.codigo),
   ]
 );
 
