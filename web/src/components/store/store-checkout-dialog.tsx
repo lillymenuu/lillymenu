@@ -187,11 +187,15 @@ export function StoreCheckoutDialog({
     return taxaEntrega === 0 ? { texto: "Entrega gratis!", gratis: true } : { texto: `Taxa de entrega: ${formatarPreco(taxaEntrega)}`, gratis: false };
   }, [entregaGratis, perfil, bairro, bairroChaveEncontrada, taxaEntrega, cep, areaTaxaInfo, calculandoAreaTaxa]);
 
+  /* Cupom de frete gratis zera a taxa de entrega inteira (o servidor faz o mesmo em pedidoRecalculo).
+     Nao da pra usar cupomAplicado.valor: aplicado no carrinho a taxa ainda e desconhecida e ele vem 0.
+     Em retirada/mesa ele nao vale (o servidor recusaria o pedido), entao nao vai junto. */
+  const cupomFreteForaDeEntrega = cupomAplicado?.tipo === "frete" && (isMesa || !isEntregaTipo);
+  const cupomFreteGratis = cupomAplicado?.tipo === "frete" && !cupomFreteForaDeEntrega;
   const { desconto, taxaFinal } = useMemo(() => {
-    if (!cupomAplicado) return { desconto: 0, taxaFinal: taxaEntrega };
-    if (cupomAplicado.tipo === "frete") return { desconto: 0, taxaFinal: Math.max(0, taxaEntrega - cupomAplicado.valor) };
+    if (!cupomAplicado || cupomAplicado.tipo === "frete") return { desconto: 0, taxaFinal: cupomFreteGratis ? 0 : taxaEntrega };
     return { desconto: cupomAplicado.valor, taxaFinal: taxaEntrega };
-  }, [cupomAplicado, taxaEntrega]);
+  }, [cupomAplicado, cupomFreteGratis, taxaEntrega]);
 
   const cashbackUsadoEfetivo = cashbackAplicado ? Math.min(cashbackValorUsado, cashbackDisponivel) : 0;
   /* Taxa de servico do garcom (Modo Garcom > Taxa de servico) — tambem cobrada no pedido de mesa
@@ -425,18 +429,6 @@ export function StoreCheckoutDialog({
     }
   }
 
-  /* Cupom tipo "frete" aplicado ainda no carrinho (onde a taxa de entrega
-     e desconhecida, sempre 0) fica com valor:0 ate aqui — assim que a taxa
-     real e calculada (endereco confirmado), revalida silenciosamente pra
-     corrigir o desconto. Cupons "valor"/"percent" nao precisam disso, o
-     valor deles independe da taxa. */
-  useEffect(() => {
-    if (cupomAplicado?.tipo === "frete" && taxaEntrega > 0 && cupomAplicado.valor === 0) {
-      validarCupom();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taxaEntrega]);
-
   /* Cupom de primeira compra escolhido no carrinho (antes de saber quem e o cliente): confere assim
      que o telefone estiver completo, pra avisar ja aqui e nao so ao enviar o pedido. */
   const telefoneDigitos = telefone.replace(/\D/g, "");
@@ -510,7 +502,7 @@ export function StoreCheckoutDialog({
           })),
           troco_solicitado: formaPagamento === "dinheiro" && trocoPara.trim() !== "",
           troco_valor: formaPagamento === "dinheiro" ? parseValorMascarado(trocoPara) || 0 : 0,
-          cupom_codigo: cupomAplicado?.codigo ?? "",
+          cupom_codigo: cupomAplicado && !cupomFreteForaDeEntrega ? cupomAplicado.codigo : "",
           cupom_desconto: desconto,
           cashback_usar: cashbackAplicado && cashbackUsadoEfetivo > 0,
           cashback_valor: cashbackUsadoEfetivo,
@@ -894,7 +886,14 @@ export function StoreCheckoutDialog({
                         )}
                       </div>
                       {cupomErro && <p className="mt-1 text-[.76rem] text-red-600">{cupomErro}</p>}
-                      {cupomAplicado && <p className="mt-1 text-[.76rem] text-emerald-600">Cupom aplicado: -{formatarPreco(cupomAplicado.valor)}</p>}
+                      {cupomAplicado &&
+                        (cupomFreteForaDeEntrega ? (
+                          <p className="mt-1 text-[.76rem] text-amber-600">Este cupom é de frete grátis e vale só para entrega.</p>
+                        ) : (
+                          <p className="mt-1 text-[.76rem] text-emerald-600">
+                            {cupomAplicado.tipo === "frete" ? "Cupom aplicado: frete grátis na entrega." : `Cupom aplicado: -${formatarPreco(cupomAplicado.valor)}`}
+                          </p>
+                        ))}
                     </div>
                   )}
                 </div>
@@ -1114,6 +1113,14 @@ export function StoreCheckoutDialog({
                     <div className="flex justify-between text-neutral-500">
                       <span>Taxa de entrega</span>
                       <span>{formatarPreco(taxaFinal)}</span>
+                    </div>
+                  )}
+                  {cupomFreteGratis && taxaEntrega > 0 && (
+                    <div className="flex justify-between text-emerald-600">
+                      <span>Taxa de entrega (cupom {cupomAplicado?.codigo})</span>
+                      <span>
+                        <s className="mr-1 text-neutral-400">{formatarPreco(taxaEntrega)}</s>Grátis
+                      </span>
                     </div>
                   )}
                   {taxaServico > 0 && (
