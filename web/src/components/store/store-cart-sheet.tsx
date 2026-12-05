@@ -251,22 +251,14 @@ export function StoreCartSheet({
                 </button>
               </div>
             ) : perfil.cuponsAtivo && (
-              <div className="mb-3 rounded-xl border border-neutral-200">
-                <button
-                  type="button"
-                  onClick={() => setCupomAberto((v) => !v)}
-                  className="flex w-full items-center justify-between px-3.5 py-2.5"
-                >
-                  <span className="flex items-center gap-2 text-[.82rem] font-semibold text-neutral-900">
-                    <Ticket size={15} style={{ color: brown }} />
-                    Cupons
-                    {cupomAplicado && (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[.65rem] font-bold text-emerald-700">
-                        {cupomAplicado.codigo}
-                      </span>
-                    )}
+              <div className="mb-3">
+                <button type="button" onClick={() => setCupomAberto((v) => !v)} className="flex w-full items-center gap-3 px-1 py-2 text-left">
+                  <Ticket size={20} className="shrink-0" style={{ color: brown }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[.88rem] font-semibold text-neutral-900">Cupons</span>
+                    <span className="block text-[.78rem] text-neutral-500">Ver cupons da loja</span>
                   </span>
-                  <ChevronDown size={15} className={`text-neutral-400 transition-transform duration-300 ${cupomAberto ? "rotate-180" : ""}`} />
+                  <ChevronDown size={18} className={`shrink-0 text-neutral-700 transition-transform duration-300 ${cupomAberto ? "rotate-180" : ""}`} />
                 </button>
                 {/* Abre/fecha com altura animada (grid 0fr -> 1fr) e fade, no ritmo das listas do sistema. */}
                 <div
@@ -274,89 +266,75 @@ export function StoreCartSheet({
                   className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${cupomAberto ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
                 >
                   <div className="min-h-0 overflow-hidden">
-                  <div className={`border-t border-neutral-100 p-3 transition-transform duration-300 ease-out ${cupomAberto ? "translate-y-0" : "-translate-y-2"}`}>
-                    {!cupomAplicado && cuponsPublicos.length > 0 && (
-                      <div className="mb-3 space-y-1.5">
-                        {cuponsPublicos.map((c) => {
-                          const falta = c.minimo > 0 && subtotal < c.minimo ? c.minimo - subtotal : 0;
-                          const carregando = validandoCupom === c.codigo;
-                          return (
-                            <button
-                              key={c.codigo}
-                              type="button"
-                              disabled={falta > 0 || validandoCupom !== null}
-                              onClick={() => validarCupom(c.codigo)}
-                              className="flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-left transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent"
-                            >
-                              <span className="min-w-0">
-                                <span className="block text-[.82rem] font-bold text-neutral-900">{c.codigo}</span>
-                                <span className="block truncate text-[.72rem] text-neutral-500">
-                                  {c.tipo === "frete"
-                                    ? "Frete grátis na entrega"
-                                    : c.tipo === "percent"
-                                      ? `${Number(c.desconto.toFixed(2)).toLocaleString("pt-BR")}% de desconto`
-                                      : `${formatarPreco(c.desconto)} de desconto`}
-                                  {c.minimo > 0 ? ` · mín. ${formatarPreco(c.minimo)}` : ""}
-                                  {c.primeiraCompra ? " · 1ª compra" : ""}
-                                </span>
+                    <div className={`space-y-3 pt-2 transition-transform duration-300 ease-out ${cupomAberto ? "translate-y-0" : "-translate-y-2"}`}>
+                      <label className="flex items-center gap-2 rounded-xl bg-neutral-100 px-3.5 py-2 focus-within:bg-neutral-50">
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[.72rem] text-neutral-600">Código de cupom</span>
+                          <input
+                            value={cupomCodigo}
+                            onChange={(e) => {
+                              setCupomCodigo(e.target.value.toUpperCase());
+                              setCupomErro("");
+                            }}
+                            onKeyDown={(e) => e.key === "Enter" && validarCupom()}
+                            placeholder="Ex.: 10OFFHOJE"
+                            autoComplete="off"
+                            enterKeyHint="done"
+                            className="w-full bg-transparent text-base text-neutral-900 uppercase outline-none placeholder:text-neutral-400 placeholder:normal-case"
+                          />
+                        </span>
+                        {cupomCodigo.trim() !== "" && (
+                          <button
+                            type="button"
+                            onClick={() => validarCupom()}
+                            disabled={validandoCupom !== null}
+                            className="shrink-0 animate-in text-[.8rem] font-semibold duration-200 fade-in-0"
+                            style={{ color: brown }}
+                          >
+                            {validandoCupom !== null && validandoCupom === cupomCodigo.trim().toUpperCase() ? <Loader2 size={15} className="animate-spin" /> : "Aplicar"}
+                          </button>
+                        )}
+                      </label>
+                      {cupomErro && <p className="-mt-1.5 px-1 text-[.74rem] text-red-600">{cupomErro}</p>}
+
+                      {cuponsPublicos.map((c) => {
+                        const falta = c.minimo > 0 && subtotal < c.minimo ? c.minimo - subtotal : 0;
+                        const carregando = validandoCupom === c.codigo;
+                        const beneficio =
+                          c.tipo === "frete"
+                            ? "Frete grátis na entrega"
+                            : c.tipo === "percent"
+                              ? `${Number(c.desconto.toFixed(2)).toLocaleString("pt-BR")}% de desconto`
+                              : `${formatarPreco(c.desconto)} de desconto`;
+                        return (
+                          <button
+                            key={c.codigo}
+                            type="button"
+                            disabled={falta > 0 || validandoCupom !== null}
+                            onClick={() => validarCupom(c.codigo)}
+                            className="flex w-full items-center gap-3.5 rounded-xl border border-neutral-200 px-4 py-3.5 text-left transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                          >
+                            <Ticket size={20} className={`shrink-0 ${falta > 0 ? "text-neutral-400" : "text-neutral-900"}`} />
+                            <span className="min-w-0 flex-1">
+                              <span className={`block text-[.86rem] font-semibold ${falta > 0 ? "text-neutral-500" : "text-neutral-900"}`}>
+                                {c.tipo === "frete" ? "Cupom de frete grátis" : `Cupom de ${beneficio}`}
                               </span>
-                              <span className="shrink-0 text-[.76rem] font-semibold" style={{ color: falta > 0 ? undefined : brown }}>
-                                {carregando ? (
-                                  <Loader2 size={14} className="animate-spin" />
-                                ) : falta > 0 ? (
-                                  <span className="text-neutral-500">Faltam {formatarPreco(falta)}</span>
-                                ) : (
-                                  "Aplicar"
-                                )}
+                              <span className="mt-0.5 block text-[.74rem] text-neutral-500">
+                                {beneficio}
+                                {c.minimo > 0 ? ` em compras acima de ${formatarPreco(c.minimo)}` : ""}
+                                {c.primeiraCompra ? " · só na 1ª compra" : ""}
                               </span>
-                            </button>
-                          );
-                        })}
-                        <p className="pt-1 text-[.7rem] text-neutral-400">Tem outro código? Digite abaixo. Vale 1 cupom por pedido.</p>
-                      </div>
-                    )}
-                    <div className="flex gap-2">
-                      <input
-                        value={cupomCodigo}
-                        onChange={(e) => setCupomCodigo(e.target.value.toUpperCase())}
-                        onKeyDown={(e) => e.key === "Enter" && !cupomAplicado && validarCupom()}
-                        placeholder="Ex.: 10OFFHOJE"
-                        disabled={!!cupomAplicado}
-                        autoComplete="off"
-                        className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-base outline-none focus:bg-white"
-                      />
-                      {cupomAplicado ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onCupomAplicadoChange(null);
-                            setCupomCodigo("");
-                            setCupomErro("");
-                          }}
-                          className="shrink-0 rounded-lg border border-neutral-200 px-3 text-[.78rem] font-semibold text-neutral-600"
-                        >
-                          Remover
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => validarCupom()}
-                          disabled={validandoCupom !== null}
-                          className="shrink-0 rounded-lg border border-neutral-200 px-3 text-[.78rem] font-semibold text-neutral-600"
-                        >
-                          {validandoCupom !== null && validandoCupom === cupomCodigo.trim().toUpperCase() ? <Loader2 size={14} className="animate-spin" /> : "Aplicar"}
-                        </button>
-                      )}
+                              {falta > 0 && <span className="mt-0.5 block text-[.72rem] font-medium text-amber-600">Faltam {formatarPreco(falta)} para usar</span>}
+                            </span>
+                            {carregando ? (
+                              <Loader2 size={20} className="shrink-0 animate-spin" style={{ color: brown }} />
+                            ) : (
+                              <span className={`size-5 shrink-0 rounded-full border-[1.5px] ${falta > 0 ? "border-neutral-200" : "border-neutral-300"}`} />
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
-                    {cupomAplicado && (
-                      <p className="mt-1.5 text-[.74rem] text-emerald-600">
-                        {cupomAplicado.tipo === "frete"
-                          ? "Cupom aplicado: frete grátis na entrega."
-                          : `Cupom aplicado: -${formatarPreco(cupomAplicado.valor)}`}
-                      </p>
-                    )}
-                    {cupomErro && <p className="mt-1.5 text-[.74rem] text-red-600">{cupomErro}</p>}
-                  </div>
                   </div>
                 </div>
               </div>
