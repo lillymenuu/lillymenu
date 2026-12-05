@@ -66,6 +66,18 @@ function agruparOpcoes(opcoes: { titulo: string; nome: string }[]): { titulo: st
   return grupos;
 }
 
+/* Frase do cupom aplicado, ex.: "Você possui 5% de desconto para compras acima de R$ 20,00". */
+function descricaoCupomAplicado(c: StoreCupomResultado): string {
+  const beneficio =
+    c.tipo === "frete"
+      ? "frete grátis na entrega"
+      : c.tipo === "percent"
+        ? `${Number(Number(c.desconto).toFixed(2)).toLocaleString("pt-BR")}% de desconto`
+        : `${formatarPreco(Number(c.desconto))} de desconto`;
+  const minimo = Number(c.minimo ?? 0);
+  return `Você possui ${beneficio}${minimo > 0 ? ` para compras acima de ${formatarPreco(minimo)}` : ""}`;
+}
+
 export function StoreCartSheet({
   open,
   onOpenChange,
@@ -217,7 +229,28 @@ export function StoreCartSheet({
       footer={
         itens.length > 0 ? (
           <div>
-            {perfil.cuponsAtivo && (
+            {perfil.cuponsAtivo && cupomAplicado ? (
+              <div className="mb-3 flex animate-in items-center gap-3 px-1 py-1.5 duration-300 fade-in-0 slide-in-from-top-1">
+                <Ticket size={20} className="shrink-0 text-neutral-900" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[.86rem] font-bold text-neutral-900">{cupomAplicado.codigo}</p>
+                  <p className="text-[.74rem] text-neutral-500">{descricaoCupomAplicado(cupomAplicado)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCupomAplicadoChange(null);
+                    setCupomCodigo("");
+                    setCupomErro("");
+                    setCupomAberto(true);
+                  }}
+                  className="shrink-0 text-[.8rem] font-medium hover:underline"
+                  style={{ color: brown }}
+                >
+                  Remover
+                </button>
+              </div>
+            ) : perfil.cuponsAtivo && (
               <div className="mb-3 rounded-xl border border-neutral-200">
                 <button
                   type="button"

@@ -203,6 +203,8 @@ export type StoreCupomResultado = {
   tipo: "valor" | "percent" | "frete";
   desconto: number;
   valor: number;
+  /** Pedido minimo do cupom (0 = sem minimo). */
+  minimo?: number;
   primeira_compra: 0 | 1;
   msg: string;
 };

@@ -20,7 +20,7 @@ export type ValidarCupomInput = {
 
 export type ValidarCupomResultado =
   | { ok: false; msg: string }
-  | { ok: true; codigo: string; tipo: "percent" | "valor" | "frete"; desconto: number; valor: number; primeiraCompra: boolean; publico: boolean; msg: string };
+  | { ok: true; codigo: string; tipo: "percent" | "valor" | "frete"; desconto: number; valor: number; minimo: number; primeiraCompra: boolean; publico: boolean; msg: string };
 
 export async function validarCupom(input: ValidarCupomInput): Promise<ValidarCupomResultado> {
   const codigo = input.codigo.trim().toUpperCase();
@@ -64,6 +64,7 @@ export async function validarCupom(input: ValidarCupomInput): Promise<ValidarCup
       tipo,
       desconto: cupom.desconto,
       valor: Math.round(valorAplicado * 100) / 100,
+      minimo: Number(cupom.minimo) || 0,
       primeiraCompra: cupom.primeira_compra,
       publico: cupom.publico,
       msg: "Cupom aplicado.",

@@ -35,6 +35,7 @@ export async function POST(request: Request) {
     tipo: resultado.tipo,
     desconto: resultado.desconto,
     valor: resultado.valor,
+    minimo: resultado.minimo,
     primeira_compra: resultado.primeiraCompra ? 1 : 0,
     msg: resultado.msg,
   });
