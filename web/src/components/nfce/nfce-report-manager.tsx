@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FileDown, Loader2, Printer, FileText } from "lucide-react";
+import { Check, Copy, FileDown, Loader2, Printer, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -55,6 +55,18 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
   const [carregando, setCarregando] = useState(false);
   const primeiraRenderRef = useRef(true);
   const [imprimindo, setImprimindo] = useState<number | null>(null);
+  const [copiada, setCopiada] = useState<string | null>(null);
+
+  async function copiarChave(chave: string) {
+    try {
+      await navigator.clipboard.writeText(chave);
+      setCopiada(chave);
+      toast.success("Chave copiada.");
+      setTimeout(() => setCopiada((c) => (c === chave ? null : c)), 2000);
+    } catch {
+      toast.error("Não foi possível copiar a chave.");
+    }
+  }
 
   const contagem = useMemo(() => contarPorFiltro(dados.notas), [dados.notas]);
   const notas = useMemo(() => filtrarPorStatus(dados.notas, filtroStatus), [dados.notas, filtroStatus]);
@@ -254,6 +266,7 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
                 <TableHead className="pl-5 font-normal text-muted-foreground">Data</TableHead>
                 <TableHead className="font-normal text-muted-foreground">Pedido</TableHead>
                 <TableHead className="font-normal text-muted-foreground">NFC-e</TableHead>
+                <TableHead className="font-normal text-muted-foreground">Chave de acesso</TableHead>
                 <TableHead className="font-normal text-muted-foreground">Status</TableHead>
                 <TableHead className="font-normal text-muted-foreground">Pagamento</TableHead>
                 <TableHead className="text-right font-normal text-muted-foreground">Tributos</TableHead>
@@ -267,14 +280,14 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
               {carregando ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={8} className="px-5">
+                    <TableCell colSpan={9} className="px-5">
                       <div className="h-5 w-full animate-pulse rounded-md bg-muted" />
                     </TableCell>
                   </TableRow>
                 ))
               ) : notas.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={8} className="py-14 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={9} className="py-14 text-center text-sm text-muted-foreground">
                     Nenhuma nota {filtroStatus === "todas" ? "" : "com esse status "}no período selecionado.
                   </TableCell>
                 </TableRow>
@@ -285,12 +298,34 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
                     <TableRow key={n.pedidoId}>
                       <TableCell className="pl-5 whitespace-nowrap text-muted-foreground tabular-nums">{formatDataHora(n.criadoEm)}</TableCell>
                       <TableCell className="font-medium">{n.pedidoCodigo ?? `#${n.pedidoId}`}</TableCell>
-                      <TableCell className="whitespace-nowrap tabular-nums" title={n.chave ? `Chave: ${n.chave}${n.protocolo ? `\nProtocolo: ${n.protocolo}` : ""}` : undefined}>
+                      <TableCell className="whitespace-nowrap tabular-nums">
                         {n.numero ? (
                           <>
                             {Number(n.numero) || n.numero}
                             {n.serie ? <span className="text-muted-foreground"> / {n.serie}</span> : null}
                           </>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {n.chave ? (
+                          <div className="flex items-center gap-1">
+                            <div className="min-w-0">
+                              <p className="max-w-44 truncate font-mono text-xs" title={n.chave}>
+                                {n.chave}
+                              </p>
+                              {n.protocolo ? <p className="text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">Protocolo {n.protocolo}</p> : null}
+                            </div>
+                            <button
+                              type="button"
+                              title="Copiar chave"
+                              onClick={() => void copiarChave(n.chave!)}
+                              className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              {copiada === n.chave ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
