@@ -804,20 +804,20 @@ export function OrderDetailDialog({
                     <div className="mt-1 border-t pt-3 pb-1">
                       <p className="text-sm font-medium text-foreground">Nota fiscal (NFC-e)</p>
                       {/* Botoes na mesma linha do status, alinhados a ele */}
-                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                      <p className="flex items-center gap-1.5 text-sm font-normal text-foreground">
+                      <div className="flex items-center justify-between gap-2">
+                      <p className="flex min-w-0 items-center gap-1.5 text-sm font-normal whitespace-nowrap text-foreground">
                         <CircleCheck className="size-4 shrink-0 fill-emerald-600 text-white" aria-hidden /> Transmitida com sucesso
                       </p>
-                      <div className="ml-auto flex shrink-0 items-center gap-2">
+                      <div className="ml-auto flex shrink-0 items-center gap-1.5">
                         {notaFiscal.pdf_url && (
                           <a
                             href={notaFiscal.pdf_url}
                             target="_blank"
                             rel="noreferrer"
                             download
-                            className="flex h-8 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 text-sm font-normal text-primary transition-colors hover:bg-primary/15"
+                            className="flex h-7 items-center gap-1 rounded-full bg-primary/10 px-2.5 text-xs font-normal whitespace-nowrap text-primary transition-colors hover:bg-primary/15"
                           >
-                            <Download className="size-4" /> Baixar PDF
+                            <Download className="size-3.5" /> Baixar PDF
                           </a>
                         )}
                         {notaFiscal.pdf_url && (
@@ -825,16 +825,16 @@ export function OrderDetailDialog({
                             type="button"
                             onClick={imprimirNfce}
                             disabled={imprimindoNfce}
-                            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-primary/10 px-3.5 text-sm font-normal text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
+                            className="flex h-7 cursor-pointer items-center gap-1 rounded-full bg-primary/10 px-2.5 text-xs font-normal whitespace-nowrap text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
                           >
-                            {imprimindoNfce ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4 fill-current" />} Imprimir NFC-e
+                            {imprimindoNfce ? <Loader2 className="size-3.5 animate-spin" /> : <FileText className="size-3.5 fill-current" />} Imprimir NFC-e
                           </button>
                         )}
                         {(notaFiscal.xml_url?.startsWith("/") || acoesNfce.podeCancelar) && (
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               aria-label="Mais opções da NFC-e"
-                              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted"
+                              className="flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted"
                             >
                               <MoreHorizontal className="size-4" />
                             </DropdownMenuTrigger>
