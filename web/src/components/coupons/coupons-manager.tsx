@@ -73,7 +73,9 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
       if (!data.ok) {
         setDados((prev) => ({ ...prev, cupons: prev.cupons.map((x) => (x.id === c.id ? { ...x, ativo: !ativo } : x)) }));
         toast.error(data.msg ?? "Erro ao atualizar cupom.");
+        return;
       }
+      toast.success(ativo ? `Cupom ${c.codigo} ativado.` : `Cupom ${c.codigo} pausado.`);
     } catch {
       setDados((prev) => ({ ...prev, cupons: prev.cupons.map((x) => (x.id === c.id ? { ...x, ativo: !ativo } : x)) }));
       toast.error("Erro ao atualizar cupom.");
