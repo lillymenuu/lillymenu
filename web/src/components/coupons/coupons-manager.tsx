@@ -119,7 +119,7 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 min-[1800px]:max-w-none p-4 sm:p-6">
+    <div className="w-full space-y-5 p-4 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold">Cupons</h1>
@@ -130,7 +130,7 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
         </Button>
       </div>
 
-      <div className={`grid grid-cols-1 gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 ${carregando ? "opacity-60" : ""}`}>
+      <div className={`grid grid-cols-1 gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4 ${carregando ? "opacity-60" : ""}`}>
         {dados.cupons.length === 0 ? (
           <Card className="col-span-full p-8 text-center text-sm text-muted-foreground">Nenhum cupom cadastrado ainda.</Card>
         ) : (
@@ -154,7 +154,7 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <Ticket className="size-5 shrink-0 text-primary" />
-                      <span className="truncate text-base font-semibold">{c.codigo}</span>
+                      <span className="truncate text-base font-medium">{c.codigo}</span>
                     </div>
                     <Switch
                       checked={c.ativo}
@@ -165,20 +165,20 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${status.classe}`}>{status.texto}</span>
-                    {c.publico ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">Público</span> : null}
-                    {c.primeira_compra ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">1ª compra</span> : null}
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs ${status.classe}`}>{status.texto}</span>
+                    {c.publico ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Público</span> : null}
+                    {c.primeira_compra ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">1ª compra</span> : null}
                   </div>
 
                   <div>
-                    <p className="text-2xl font-bold tracking-tight tabular-nums">
+                    <p className="text-2xl font-semibold tracking-tight tabular-nums">
                       {c.tipo === "frete" ? "Frete grátis" : c.tipo === "percent" ? `${formatarNumero(c.desconto)}%` : formatBRL(c.desconto)}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {c.tipo === "frete" ? "na entrega" : "de desconto"}
                       {c.minimo > 0 ? (
                         <>
-                          {" "}em pedidos acima de <span className="font-semibold text-foreground">{formatBRL(c.minimo)}</span>
+                          {" "}em pedidos acima de <span className="font-medium text-foreground">{formatBRL(c.minimo)}</span>
                         </>
                       ) : (
                         " em qualquer pedido"
@@ -188,7 +188,7 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
 
                   <div className="space-y-2 pt-1">
                     <div className="flex items-baseline justify-between text-sm">
-                      <span className="font-medium">{ilimitado ? "Uso ilimitado" : `${disponivel} ${disponivel === 1 ? "disponível" : "disponíveis"}`}</span>
+                      <span>{ilimitado ? "Uso ilimitado" : `${disponivel} ${disponivel === 1 ? "disponível" : "disponíveis"}`}</span>
                       <span className="text-muted-foreground">
                         {c.quantidade_usada} {c.quantidade_usada === 1 ? "usado" : "usados"}
                       </span>
@@ -205,7 +205,7 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
                   </span>
                   <button
                     type="button"
-                    className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm font-medium text-primary transition-colors hover:bg-primary/5"
+                    className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-primary transition-colors hover:bg-primary/5"
                     onClick={(e) => {
                       e.stopPropagation();
                       copiarLink(c.codigo);
