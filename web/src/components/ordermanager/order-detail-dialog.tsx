@@ -27,6 +27,9 @@ import {
   FileCode2,
   RefreshCw,
   Ban,
+  Download,
+  CircleCheck,
+  MoreHorizontal,
 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -56,7 +59,7 @@ import { ClientePerfilDialog } from "@/components/cliente/cliente-perfil-dialog"
 import type { Motoboy } from "@/lib/pedidos";
 import { cn } from "cn";
 import { usePosOverlay } from "@/components/pos/pos-overlay-provider";
-import { imprimirManual, mensagemErroQZ } from "@/lib/impressao-qz";
+import { imprimirDanfeNfce, imprimirManual, mensagemErroQZ } from "@/lib/impressao-qz";
 
 type NotaFiscalResumo = { status: string; chave: string | null; pdf_url: string | null; xml_url: string | null; mensagem_erro: string | null };
 type AcoesNfce = { podeEmitir: boolean; podeCancelar: boolean };
@@ -229,6 +232,7 @@ export function OrderDetailDialog({
   const [cancelarNfceOpen, setCancelarNfceOpen] = useState(false);
   const [justificativaNfce, setJustificativaNfce] = useState("");
   const [cancelandoNfce, setCancelandoNfce] = useState(false);
+  const [imprimindoNfce, setImprimindoNfce] = useState(false);
   const [cpfCnpjNota, setCpfCnpjNota] = useState("");
 
   useEffect(() => {
@@ -282,6 +286,25 @@ export function OrderDetailDialog({
   function aplicarNfce(data: { nota?: NotaFiscalResumo | null; podeEmitir?: boolean; podeCancelar?: boolean }) {
     setNotaFiscal(data.nota ?? null);
     setAcoesNfce({ podeEmitir: data.podeEmitir ?? !data.nota, podeCancelar: Boolean(data.podeCancelar) });
+  }
+
+  /* Nota do emissor proprio: DANFE em ESC/POS na termica (QZ Tray), igual ao relatorio de NFC-e.
+     Nota de provedor externo (PlugNotas/Focus) so tem o PDF deles: abre numa aba. */
+  async function imprimirNfce() {
+    const pdfUrl = notaFiscal?.pdf_url;
+    if (!pdfUrl || !pedidoId) return;
+    if (!pdfUrl.startsWith("/api/nfce/danfe")) {
+      window.open(pdfUrl, "_blank", "noreferrer");
+      return;
+    }
+    setImprimindoNfce(true);
+    try {
+      toast.success(await imprimirDanfeNfce(pedidoId));
+    } catch (e) {
+      toast.error(mensagemErroQZ(e), { action: { label: "Abrir PDF", onClick: () => window.open(pdfUrl, "_blank", "noreferrer") } });
+    } finally {
+      setImprimindoNfce(false);
+    }
   }
 
   async function cancelarNfce() {
@@ -777,6 +800,61 @@ export function OrderDetailDialog({
                       );
                     })}
                   </div>
+                  {nfceDisponivel && notaFiscal?.status === "concluido" && (
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-3 border-t pt-3 pb-1">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground">Nota fiscal (NFC-e)</p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-sm font-normal text-foreground">
+                          <CircleCheck className="size-4 shrink-0 fill-emerald-600 text-white" aria-hidden /> Transmitida com sucesso
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {notaFiscal.pdf_url && (
+                          <a
+                            href={notaFiscal.pdf_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            download
+                            className="flex h-8 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 text-sm font-normal text-primary transition-colors hover:bg-primary/15"
+                          >
+                            <Download className="size-4" /> Baixar PDF
+                          </a>
+                        )}
+                        {notaFiscal.pdf_url && (
+                          <button
+                            type="button"
+                            onClick={imprimirNfce}
+                            disabled={imprimindoNfce}
+                            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-primary/10 px-3.5 text-sm font-normal text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
+                          >
+                            {imprimindoNfce ? <Loader2 className="size-4 animate-spin" /> : <Printer className="size-4" />} Imprimir NFC-e
+                          </button>
+                        )}
+                        {(notaFiscal.xml_url?.startsWith("/") || acoesNfce.podeCancelar) && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              aria-label="Mais opções da NFC-e"
+                              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted"
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-auto min-w-44 rounded-xl">
+                              {notaFiscal.xml_url?.startsWith("/") && (
+                                <DropdownMenuItem onClick={() => (window.location.href = notaFiscal.xml_url!)}>
+                                  <FileCode2 /> Baixar XML
+                                </DropdownMenuItem>
+                              )}
+                              {acoesNfce.podeCancelar && (
+                                <DropdownMenuItem variant="destructive" onClick={() => setCancelarNfceOpen(true)}>
+                                  <Ban /> Cancelar NFC-e
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-1 flex flex-col gap-1 border-t pt-2">
                     <div className="flex items-center justify-between font-normal">
                       <span>Subtotal</span>
@@ -851,9 +929,9 @@ export function OrderDetailDialog({
                 <XCircle size={14} /> Cancelar pedido
               </Button>
               {/* Controles da NFCe num grupo: quebram de linha juntos, sempre lado a lado */}
-              {nfceDisponivel && (notaFiscal || acoesNfce.podeEmitir) && (
+              {nfceDisponivel && ((notaFiscal && notaFiscal.status !== "concluido") || acoesNfce.podeEmitir) && (
                 <div className="flex flex-wrap justify-end gap-2">
-              {notaFiscal && (
+              {notaFiscal && notaFiscal.status !== "concluido" && (
                 <DropdownMenu>
                   <DropdownMenuTrigger render={<Button variant="outline" size="lg" className="cursor-pointer gap-2 rounded-full font-normal" />}>
                     <span className={cn("size-2 shrink-0 rounded-full", STATUS_NFCE_CORES[notaFiscal.status] ?? "bg-muted-foreground")} aria-hidden />
