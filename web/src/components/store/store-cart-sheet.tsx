@@ -233,10 +233,15 @@ export function StoreCartSheet({
                       </span>
                     )}
                   </span>
-                  <ChevronDown size={15} className={`text-neutral-400 transition-transform ${cupomAberto ? "rotate-180" : ""}`} />
+                  <ChevronDown size={15} className={`text-neutral-400 transition-transform duration-300 ${cupomAberto ? "rotate-180" : ""}`} />
                 </button>
-                {cupomAberto && (
-                  <div className="border-t border-neutral-100 p-3">
+                {/* Abre/fecha com altura animada (grid 0fr -> 1fr) e fade, no ritmo das listas do sistema. */}
+                <div
+                  inert={!cupomAberto}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${cupomAberto ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                  <div className={`border-t border-neutral-100 p-3 transition-transform duration-300 ease-out ${cupomAberto ? "translate-y-0" : "-translate-y-2"}`}>
                     {!cupomAplicado && cuponsPublicos.length > 0 && (
                       <div className="mb-3 space-y-1.5">
                         {cuponsPublicos.map((c) => {
@@ -319,7 +324,8 @@ export function StoreCartSheet({
                     )}
                     {cupomErro && <p className="mt-1.5 text-[.74rem] text-red-600">{cupomErro}</p>}
                   </div>
-                )}
+                  </div>
+                </div>
               </div>
             )}
 
