@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import type { NotaRelatorio, TributosNota } from "@/lib/nfceRelatorio";
 import { db } from "@/db";
 import { configuracoes, dadosFiscaisLoja, certificadosFiscais, lojas, notasFiscais, pedidos, pedidoPagamentos } from "@/db/schema";
 import { getConfig, getConfigs } from "@/db/queries/config";
@@ -613,20 +614,30 @@ function resolverPeriodoNfce(fuso: string, periodo: string, dataIni?: string, da
   return { inicio: `${inicio} 00:00:00`, fim: `${hoje} 23:59:59` };
 }
 
-export type NotaFiscalRelatorio = {
-  pedidoId: number;
-  pedidoCodigo: string | null;
-  numero: string | null;
-  serie: string | null;
-  status: NotaFiscal["status"];
-  valorTotal: number;
-  protocolo: string | null;
-  chave: string | null;
-  pdfUrl: string | null;
-  criadoEm: string;
-  pagamentos: string[];
-};
+export type NotaFiscalRelatorio = NotaRelatorio;
 
+/* Le um valor numerico de dentro de um trecho do XML (ex.: <vTotTrib>1.23</vTotTrib>). */
+function valorTag(trecho: string | null, tag: string): number {
+  const m = trecho?.match(new RegExp(`<${tag}>([0-9.]+)</${tag}>`));
+  return m ? Number(m[1]) || 0 : 0;
+}
+
+/* infCpl do emissor proprio: "Trib aprox R$ 1,23 Federal, R$ 0,45 Estadual, R$ 0,10 Municipal Fonte: ..." */
+function tributosDoXml(icmsTot: string | null, infCpl: string | null): TributosNota | null {
+  if (!icmsTot) return null;
+  const total = valorTag(icmsTot, "vTotTrib");
+  const num = (s: string | undefined) => (s ? Number(s.replace(",", ".")) || 0 : 0);
+  const fed = infCpl?.match(/R\$ ([0-9]+,[0-9]{2}) Federal/)?.[1];
+  const est = infCpl?.match(/R\$ ([0-9]+,[0-9]{2}) Estadual/)?.[1];
+  const mun = infCpl?.match(/R\$ ([0-9]+,[0-9]{2}) Municipal/)?.[1];
+  return { total, federal: num(fed), estadual: num(est), municipal: num(mun) };
+}
+
+/**
+ * Relatorio de NFC-e (/nfcereport). Os tributos aproximados (Lei 12.741/2012) saem do XML autorizado
+ * guardado pelo emissor proprio; notas de provedor externo (PlugNotas/Focus) nao tem XML aqui (tributos null).
+ * So os trechos pequenos do XML (ICMSTot, infCpl, tpAmb) saem do banco.
+ */
 export async function listarNotasFiscais(lojaId: number, periodo: string, dataIni?: string, dataFim?: string): Promise<{ notas: NotaFiscalRelatorio[]; inicio: string; fim: string }> {
   const { inicio, fim } = resolverPeriodoNfce(await fusoLoja(lojaId), periodo, dataIni, dataFim);
 
@@ -637,11 +648,14 @@ export async function listarNotasFiscais(lojaId: number, periodo: string, dataIn
       numero: notasFiscais.numero,
       serie: notasFiscais.serie,
       status: notasFiscais.status,
-      valorTotal: pedidos.total,
+      valorPedido: pedidos.total,
       protocolo: notasFiscais.protocolo,
       chave: notasFiscais.chave,
       pdfUrl: notasFiscais.pdf_url,
       criadoEm: notasFiscais.criado_em,
+      icmsTot: sql<string | null>`substring(${notasFiscais.xml_autorizado} from '<ICMSTot>(.*?)</ICMSTot>')`,
+      infCpl: sql<string | null>`substring(${notasFiscais.xml_autorizado} from '<infCpl>(.*?)</infCpl>')`,
+      tpAmb: sql<string | null>`substring(${notasFiscais.xml_autorizado} from '<tpAmb>([12])</tpAmb>')`,
     })
     .from(notasFiscais)
     .leftJoin(pedidos, eq(pedidos.id, notasFiscais.pedido_id))
@@ -659,15 +673,20 @@ export async function listarNotasFiscais(lojaId: number, periodo: string, dataIn
   const pagamentosPorPedido = new Map<number, string[]>();
   for (const p of pagamentosLinhas) {
     const lista = pagamentosPorPedido.get(p.pedidoId) ?? [];
-    lista.push(p.forma);
+    if (!lista.includes(p.forma)) lista.push(p.forma);
     pagamentosPorPedido.set(p.pedidoId, lista);
   }
 
-  const notas = linhas.map((l) => ({
-    ...l,
-    valorTotal: l.valorTotal ?? 0,
-    pagamentos: pagamentosPorPedido.get(l.pedidoId) ?? [],
-  }));
+  const notas: NotaFiscalRelatorio[] = linhas.map(({ icmsTot, infCpl, tpAmb, valorPedido, ...l }) => {
+    const vNF = valorTag(icmsTot, "vNF");
+    return {
+      ...l,
+      valorTotal: vNF > 0 ? vNF : Number(valorPedido ?? 0),
+      pagamentos: pagamentosPorPedido.get(l.pedidoId) ?? [],
+      tributos: tributosDoXml(icmsTot, infCpl),
+      homologacao: tpAmb === "2",
+    };
+  });
 
   return { notas, inicio, fim };
 }

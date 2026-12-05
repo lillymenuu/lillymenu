@@ -104,7 +104,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "NFCe",
     items: [
       { menuKey: "nfce", label: "NFCe", icon: ScrollText, href: "/nfce", migrated: true },
-      { menuKey: "nfceReport", label: "Notas emitidas (NFC-e)", icon: FileBarChart, href: "/nfcereport", migrated: true },
+      { menuKey: "nfceReport", label: "Relatório NFC-e", icon: FileBarChart, href: "/nfcereport", migrated: true },
     ],
   },
   {
