@@ -145,7 +145,7 @@ export function CouponsManager({ dadosIniciais }: { dadosIniciais: CuponsListarR
             return (
               <Card
                 key={c.id}
-                className="cursor-pointer gap-0 p-0 transition-colors hover:border-primary/40"
+                className="cursor-pointer gap-0 p-0 transition-shadow [--card-spacing:0px] hover:ring-primary/40"
                 onClick={() => abrirEdicao(c)}
               >
                 <div className="space-y-3 p-4">
