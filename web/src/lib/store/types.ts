@@ -357,6 +357,8 @@ export type StorePedidoSnapshot = {
   desconto: number;
   cashbackUsado: number;
   total: number;
+  /** Cupom que foi junto no pedido (o de frete gratis nao tem valor em `desconto`: zera a taxa). */
+  cupom?: { codigo: string; freteGratis: boolean; taxaIsenta: number } | null;
   /** So preenchido quando tipo === "mesa" (pedido feito via QR Code da mesa). */
   mesaNome?: string | null;
 };

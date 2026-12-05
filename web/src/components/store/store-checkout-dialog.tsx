@@ -529,6 +529,10 @@ export function StoreCheckoutDialog({
           taxa: taxaFinal,
           desconto,
           cashbackUsado: cashbackUsadoEfetivo,
+          cupom:
+            cupomAplicado && !cupomFreteForaDeEntrega
+              ? { codigo: cupomAplicado.codigo, freteGratis: cupomFreteGratis, taxaIsenta: cupomFreteGratis ? taxaEntrega : 0 }
+              : null,
           total,
         });
       } else setErroEnvio(data.msg ?? "Erro ao enviar pedido.");

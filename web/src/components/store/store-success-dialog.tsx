@@ -45,7 +45,17 @@ function montarMensagem(codigo: number | string, perfil: StorePerfil, s: StorePe
   L.push(`Tipo de entrega: ${isEntrega ? "Entrega" : "Retirada"}`, tempoLinha);
   if (endereco) L.push(`*${isEntrega ? "Endereço para entrega" : "Endereço para retirada"}: ${endereco}*`);
   if (s.taxa > 0) L.push(`*Taxa de entrega: ${formatarPreco(s.taxa)}*`);
-  L.push("", "*RESUMO DO PEDIDO*:", itensLinhas, "", "", `*TOTAL*: ${formatarPreco(s.total)}`);
+  L.push("", "*RESUMO DO PEDIDO*:", itensLinhas, "");
+  if (s.cupom || s.desconto > 0 || s.cashbackUsado > 0) {
+    L.push(`Subtotal: ${formatarPreco(s.itens.reduce((soma, i) => soma + i.precoUnit * i.qtd, 0))}`);
+    if (s.cupom?.freteGratis) {
+      L.push(`*Cupom ${s.cupom.codigo}*: frete grátis${s.cupom.taxaIsenta > 0 ? ` (-${formatarPreco(s.cupom.taxaIsenta)})` : ""}`);
+    } else if (s.desconto > 0) {
+      L.push(`*${s.cupom ? `Cupom ${s.cupom.codigo}` : "Desconto"}*: -${formatarPreco(s.desconto)}`);
+    }
+    if (s.cashbackUsado > 0) L.push(`*Cashback usado*: -${formatarPreco(s.cashbackUsado)}`);
+  }
+  L.push("", `*TOTAL*: ${formatarPreco(s.total)}`);
   if (cbGanho > 0) L.push(`*CASHBACK ganho*: ${formatarPreco(cbGanho)}`);
   if (perfil.clubePontosAtivo && pts > 0) L.push(`*Pontos a receber*: ${pts} pts`);
   if (s.formaPagamento === "pix" && perfil.pixChave) {
