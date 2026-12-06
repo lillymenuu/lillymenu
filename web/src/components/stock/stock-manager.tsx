@@ -51,6 +51,17 @@ export function StockManager({
   const [produtoEditando, setProdutoEditando] = useState<number | null>(null);
   const [adicionarOpen, setAdicionarOpen] = useState(false);
 
+  // Sentinela no topo: quando sai da tela, o cabecalho fixo ganha o efeito de vidro.
+  const sentinelaRef = useRef<HTMLDivElement>(null);
+  const [rolou, setRolou] = useState(false);
+  useEffect(() => {
+    const el = sentinelaRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([entry]) => setRolou(!entry.isIntersecting));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   const pausadoRef = useRef(false);
 
   async function atualizar() {
@@ -81,7 +92,15 @@ export function StockManager({
 
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div
+        className={cn(
+          "sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+1px)] z-20 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 transition-[background-color,box-shadow,backdrop-filter] duration-200 md:top-0 md:-mx-6 md:-mt-6 md:px-6 md:pt-6",
+          rolou
+            ? "bg-background/60 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12)] backdrop-blur-xl backdrop-saturate-150"
+            : "bg-background",
+        )}
+      >
         <div>
           <h1 className="text-lg font-semibold">Estoque</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
@@ -89,7 +108,7 @@ export function StockManager({
             decrementada a cada pedido feito se o produto(s) do pedido estiver no estoque.
           </p>
         </div>
-        <Button size="sm" className="rounded-full" onClick={() => setAdicionarOpen(true)}>
+        <Button size="sm" className="h-9 rounded-full px-4" onClick={() => setAdicionarOpen(true)}>
           <Plus size={14} /> Adicionar
         </Button>
       </div>
