@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Images, Megaphone, Package, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,17 @@ export function PromotionManager({
 
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null);
   const [flyersOpen, setFlyersOpen] = useState(false);
+
+  // Sentinela no topo: quando sai da tela, o cabecalho fixo ganha o efeito de vidro.
+  const sentinelaRef = useRef<HTMLDivElement>(null);
+  const [rolou, setRolou] = useState(false);
+  useEffect(() => {
+    const el = sentinelaRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([entry]) => setRolou(!entry.isIntersecting));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const ativasCount = produtos.filter((p) => p.em_promo).length;
   const limiteAtingido = ativasCount >= limiteAtivas;
@@ -99,7 +110,15 @@ export function PromotionManager({
 
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+1px)] z-20 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 pt-4 pb-3 backdrop-blur-md md:top-0 md:-mx-6 md:-mt-6 md:px-6 md:pt-6">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div
+        className={cn(
+          "sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+1px)] z-20 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 transition-[background-color,box-shadow,backdrop-filter] duration-200 md:top-0 md:-mx-6 md:-mt-6 md:px-6 md:pt-6",
+          rolou
+            ? "bg-background/60 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12)] backdrop-blur-xl backdrop-saturate-150"
+            : "bg-background",
+        )}
+      >
         <div>
           <h1 className="text-lg font-semibold">Lance uma Promoção</h1>
           <p className="text-sm text-muted-foreground">
