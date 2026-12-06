@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   BarChart3,
@@ -220,6 +220,17 @@ export function DesperdicioManager({ dadosIniciais }: { dadosIniciais: Desperdic
   /* Muda a cada abertura: recria os modais com o estado inicial certo (sem efeito de reset). */
   const [aberturas, setAberturas] = useState(0);
 
+  // Sentinela no topo: quando sai da tela, o cabecalho fixo ganha o efeito de vidro.
+  const sentinelaRef = useRef<HTMLDivElement>(null);
+  const [rolou, setRolou] = useState(false);
+  useEffect(() => {
+    const el = sentinelaRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([entry]) => setRolou(!entry.isIntersecting));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   function abrirLancamento() {
     setAberturas((n) => n + 1);
     setLancarAberto(true);
@@ -305,7 +316,14 @@ export function DesperdicioManager({ dadosIniciais }: { dadosIniciais: Desperdic
   return (
     <div className="mx-auto max-w-6xl space-y-6 min-[1800px]:max-w-none p-4 sm:p-6">
       {/* Cabecalho */}
-      <div className="flex animate-in fade-in slide-in-from-bottom-2 flex-col gap-3 duration-500 lg:flex-row lg:items-end lg:justify-between">
+      <div ref={sentinelaRef} aria-hidden className="mb-0 h-0" />
+      <div
+        className={`sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+1px)] z-20 -mx-4 -mt-4 flex animate-in fade-in slide-in-from-bottom-2 flex-col gap-3 px-4 pt-4 pb-3 transition-[background-color,box-shadow,backdrop-filter] duration-500 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 md:top-0 lg:flex-row lg:items-end lg:justify-between ${
+          rolou
+            ? "bg-background/60 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12)] backdrop-blur-xl backdrop-saturate-150"
+            : "bg-background"
+        }`}
+      >
         <div className="flex items-start gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-[#7A3F10] text-primary-foreground shadow-[0_10px_22px_-8px_rgba(156,85,35,.6)]">
             <PackageX className="size-5" />
