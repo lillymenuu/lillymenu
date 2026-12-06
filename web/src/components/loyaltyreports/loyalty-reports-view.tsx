@@ -24,6 +24,7 @@ import { formatDataCurta } from "@/components/cliente/types";
 import { formatBRL } from "@/components/ordermanager/constants";
 import type { RelatoriosFidelidadeParams, RelatoriosFidelidadeResposta } from "@/lib/relatoriosFidelidade";
 import { cn } from "cn";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const PERIODO_ITEMS: Record<string, string> = {
   hoje: "Hoje",
@@ -89,9 +90,12 @@ export function LoyaltyReportsView({ dadosIniciais }: { dadosIniciais: Relatorio
 
   const periodoTexto = `${formatDataCurta(dados.data_ini)} — ${formatDataCurta(dados.data_fim)}`;
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className={cn("flex h-full flex-col gap-6 p-4 md:p-6 transition-opacity", carregando && "opacity-60")}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-6 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
         <div>
           <h1 className="text-lg font-semibold">Visão geral de Fidelidade</h1>
           <p className="text-sm text-muted-foreground">Mostrando resultados de {periodoTexto}.</p>

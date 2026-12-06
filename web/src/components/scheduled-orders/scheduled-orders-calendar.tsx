@@ -11,6 +11,7 @@ import { formatBRL } from "@/components/ordermanager/constants";
 import type { ConfiguracoesDetalhe } from "@/lib/settings";
 import type { Motoboy, Pedido } from "@/lib/pedidos";
 import { cn } from "cn";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const MESES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -218,22 +219,25 @@ export function ScheduledOrdersCalendar({
     [pedidos]
   );
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
         <div>
           <h1 className="text-lg font-semibold">Pedidos agendados</h1>
           <p className="text-sm text-muted-foreground">Acompanhe e lance pedidos agendados direto pelo calendário.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button className="rounded-xl" variant="outline" size="sm" onClick={() => setConfigOpen(true)}>
+          <Button className="h-9 rounded-xl px-4" variant="outline" size="sm" onClick={() => setConfigOpen(true)}>
             <Settings2 size={14} /> Configurar regras
           </Button>
           {pdvPermitido && (
             <button
               type="button"
               onClick={() => abrirPos(undefined, { agendamentoPrefillData: diaSelecionado ?? undefined })}
-              className="inline-flex h-7 items-center gap-1 rounded-xl bg-primary px-2.5 text-[0.8rem] font-medium text-primary-foreground hover:bg-primary/80"
+              className="inline-flex h-9 items-center gap-1 rounded-xl bg-primary px-4 text-[0.8rem] font-medium text-primary-foreground hover:bg-primary/80"
             >
               <Plus size={14} /> Lançar pedido agendado
             </button>

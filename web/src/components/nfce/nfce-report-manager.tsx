@@ -22,6 +22,7 @@ import {
   type FiltroStatus,
   type NotaRelatorio,
 } from "@/lib/nfceRelatorio";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 type Dados = { notas: NotaRelatorio[]; inicio: string; fim: string };
 
@@ -127,10 +128,13 @@ export function NfceReportManager({ dadosIniciais }: { dadosIniciais: Dados }) {
     { nome: "Municipal", valor: tributos.municipal, cor: "bg-primary/25" },
   ].filter((e) => e.nome !== "Municipal" || e.valor > 0);
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex w-full flex-col gap-5 p-4 md:p-6">
       {/* Cabecalho + filtros de periodo */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div ref={sentinelaRef} aria-hidden className="-mb-5 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between")}>
         <div>
           <h1 className="text-xl font-semibold">Relatório NFC-e</h1>
           <p className="text-sm text-muted-foreground">Notas fiscais de consumidor emitidas pela sua loja e os tributos de cada venda.</p>

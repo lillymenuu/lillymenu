@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   BarChart3,
@@ -38,6 +38,7 @@ import {
 } from "@/lib/desperdicios";
 import { LancarPerdaDialog } from "./lancar-perda-dialog";
 import { RelatorioDesperdicioDialog } from "./relatorio-desperdicio-dialog";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const POR_PAGINA = 10;
 const COR_TIPO = Object.fromEntries(TIPOS.map((t) => [t.id, t.cor])) as Record<TipoDesperdicio, string>;
@@ -220,16 +221,7 @@ export function DesperdicioManager({ dadosIniciais }: { dadosIniciais: Desperdic
   /* Muda a cada abertura: recria os modais com o estado inicial certo (sem efeito de reset). */
   const [aberturas, setAberturas] = useState(0);
 
-  // Sentinela no topo: quando sai da tela, o cabecalho fixo ganha o efeito de vidro.
-  const sentinelaRef = useRef<HTMLDivElement>(null);
-  const [rolou, setRolou] = useState(false);
-  useEffect(() => {
-    const el = sentinelaRef.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([entry]) => setRolou(!entry.isIntersecting));
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
 
   function abrirLancamento() {
     setAberturas((n) => n + 1);
@@ -318,11 +310,10 @@ export function DesperdicioManager({ dadosIniciais }: { dadosIniciais: Desperdic
       {/* Cabecalho */}
       <div ref={sentinelaRef} aria-hidden className="mb-0 h-0" />
       <div
-        className={`sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+1px)] z-20 -mx-4 -mt-4 flex animate-in fade-in slide-in-from-bottom-2 flex-col gap-3 px-4 pt-4 pb-3 transition-[background-color,box-shadow,backdrop-filter] duration-500 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 md:top-0 lg:flex-row lg:items-end lg:justify-between ${
-          rolou
-            ? "bg-background/60 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12)] backdrop-blur-xl backdrop-saturate-150"
-            : "bg-background"
-        }`}
+        className={cabecalhoFixoClass(
+          rolou,
+          "flex animate-in fade-in slide-in-from-bottom-2 flex-col gap-3 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 lg:flex-row lg:items-end lg:justify-between",
+        )}
       >
         <div className="flex items-start gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-[#7A3F10] text-primary-foreground shadow-[0_10px_22px_-8px_rgba(156,85,35,.6)]">

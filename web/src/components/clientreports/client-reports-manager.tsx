@@ -30,6 +30,7 @@ import type {
   RelatoriosClientesResposta,
 } from "@/lib/relatoriosClientes";
 import { cn } from "cn";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const ORDENAR_ITEMS: Record<string, string> = {
   total_gasto: "Maior valor gasto",
@@ -134,9 +135,12 @@ export function ClientReportsManager({
   const inicioItem = dados.total === 0 ? 0 : (dados.pagina - 1) * dados.limite + 1;
   const fimItem = Math.min(dados.pagina * dados.limite, dados.total);
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div>
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou)}>
         <h1 className="text-lg font-semibold">Relatório de vendas por cliente</h1>
         <p className="text-sm text-muted-foreground">Acompanhe o desempenho de cada cliente da sua loja.</p>
       </div>

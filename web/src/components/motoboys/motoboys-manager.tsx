@@ -33,6 +33,7 @@ import type {
   MotoboysGerenciarResposta,
 } from "@/lib/motoboysGerenciar";
 import { cn } from "cn";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const PERIODO_ITEMS: Record<string, string> = {
   hoje: "Hoje",
@@ -157,9 +158,12 @@ export function MotoboysManager({
     }
   }
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
         <div>
           <h1 className="text-lg font-semibold">Motoboys</h1>
           <p className="text-sm text-muted-foreground">Cadastre os entregadores e acompanhe as entregas vinculadas no período.</p>
@@ -188,7 +192,7 @@ export function MotoboysManager({
             />
           )}
           <Button
-            className="gap-1.5 rounded-full font-normal"
+            className="h-9 gap-1.5 rounded-full px-4 font-normal"
             onClick={() => {
               setMotoboyEditando(null);
               setFormOpen(true);

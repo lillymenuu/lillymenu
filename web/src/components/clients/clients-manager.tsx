@@ -21,6 +21,7 @@ import { formatDataCurta } from "@/components/cliente/types";
 import { formatBRL } from "@/components/ordermanager/constants";
 import type { Cliente, ClientesListarResposta } from "@/lib/clientes";
 import { cn } from "cn";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 export function ClientsManager({
   clientesIniciais,
@@ -86,9 +87,12 @@ export function ClientsManager({
     }, 300);
   }
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
         <div>
           <h1 className="text-lg font-semibold">Clientes</h1>
           <p className="text-sm text-muted-foreground">Aqui você cadastra e gerencia seus clientes.</p>

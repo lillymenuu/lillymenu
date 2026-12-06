@@ -28,6 +28,7 @@ import { ViewToggle, type SalesView } from "./view-toggle";
 import type { Motoboy } from "@/lib/pedidos";
 import type { RelatoriosParams, RelatoriosResposta } from "@/lib/relatorios";
 import { cn } from "cn";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const PERIODO_ITEMS: Record<string, string> = {
   hoje: "Hoje",
@@ -142,9 +143,12 @@ export function SalesManager({
   const inicioItem = dados.total === 0 ? 0 : (dados.pagina - 1) * dados.limite + 1;
   const fimItem = Math.min(dados.pagina * dados.limite, dados.total);
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
         <div>
           <h1 className="text-lg font-semibold">Vendas</h1>
           <p className="text-sm text-muted-foreground">Relatório de vendas da sua loja.</p>

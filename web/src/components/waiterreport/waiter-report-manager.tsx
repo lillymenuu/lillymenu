@@ -27,6 +27,7 @@ import { TopRankingChart } from "@/components/sales/top-ranking-chart";
 import { cn } from "cn";
 import type { Turno } from "@/db/queries/relatorioGarcom";
 import type { WaiterReportResposta } from "@/lib/waiterReport";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 const PERIODO_ITEMS: Record<string, string> = {
   hoje: "Hoje",
@@ -121,10 +122,13 @@ export function WaiterReportManager({
 
   const garconsItems: Record<string, string> = { todos: "Todos os garçons", ...Object.fromEntries(garcons.map((g) => [String(g.id), g.nome])) };
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <TooltipProvider delay={150}>
       <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+        <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
           <div>
             <h1 className="text-lg font-semibold">Relatório de Garçons</h1>
             <p className="text-sm text-muted-foreground">Desempenho, comissão e giro de mesa por garçom.</p>

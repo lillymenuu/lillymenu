@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DateRangePicker } from "@/components/order-list/date-range-picker";
 import type { listarNotasFiscais } from "@/db/queries/nfce";
 import { imprimirDanfeNfce, mensagemErroQZ } from "@/lib/impressao-qz";
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 
 type Dados = Awaited<ReturnType<typeof listarNotasFiscais>>;
 
@@ -113,9 +114,12 @@ export function NfceNotasEmitidas({ dadosIniciais }: { dadosIniciais: Dados }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodo, dataIni, dataFim]);
 
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
+
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div>
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou)}>
         <h1 className="text-lg font-semibold">Relatório de notas emitidas</h1>
         <p className="text-sm text-muted-foreground">NFC-e emitidas pela sua loja, com protocolo e chave de acesso.</p>
       </div>
