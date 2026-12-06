@@ -99,7 +99,7 @@ export function PromotionManager({
 
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+1px)] z-20 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 pt-4 pb-3 backdrop-blur-md md:top-0 md:-mx-6 md:-mt-6 md:px-6 md:pt-6">
         <div>
           <h1 className="text-lg font-semibold">Lance uma Promoção</h1>
           <p className="text-sm text-muted-foreground">
@@ -117,7 +117,7 @@ export function PromotionManager({
               className="h-9 w-full rounded-full border-0 bg-muted/60 pl-9 text-sm placeholder:text-xs placeholder:text-muted-foreground/70"
             />
           </div>
-          <Button size="sm" className="rounded-full" onClick={() => setFlyersOpen(true)}>
+          <Button size="sm" className="h-9 rounded-full px-4" onClick={() => setFlyersOpen(true)}>
             <Images size={14} /> Gerenciar slides de loja
           </Button>
         </div>
