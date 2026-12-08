@@ -359,6 +359,11 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     dest = `<dest>${t(doc.length === 11 ? "CPF" : "CNPJ", doc)}${nome.length >= 2 ? t("xNome", nome) : ""}${enderDest}${t("indIEDest", "9")}</dest>`;
   }
 
+  // Troco = soma dos pagamentos - total da nota (regra 869), calculado aqui com os mesmos
+  // valores que vao no XML, pra nunca divergir por arredondamento.
+  const somaPag = arred(d.pagamentos.reduce((s, p) => s + arred(p.valor), 0));
+  const vTroco = d.troco > 0 ? Math.max(0, arred(somaPag - vNF)) : 0;
+
   const total =
     "<total><ICMSTot>" +
     t("vBC", d2(vBCTot)) +
@@ -381,7 +386,12 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     t("vOutro", d2(vOutroTotal)) +
     t("vNF", d2(vNF)) +
     (vTotTribNota > 0 ? t("vTotTrib", d2(vTotTribNota)) : "") +
-    "</ICMSTot></total>";
+    "</ICMSTot>" +
+    // NT 2025.002-RTC: total geral da nota (W60), ultimo campo do grupo total. Sem IBS/CBS/IS
+    // destacados e igual ao vNF. A SEFAZ passou a validar o troco contra ele (rejeicao 869 a
+    // partir de dez/2026 quando ausente), entao vai nas notas com troco.
+    (vTroco > 0 ? t("vNFTot", d2(vNF)) : "") +
+    "</total>";
 
   const pag =
     "<pag>" +
@@ -396,7 +406,7 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
           "</detPag>"
       )
       .join("") +
-    (d.troco > 0 ? t("vTroco", d2(d.troco)) : "") +
+    (vTroco > 0 ? t("vTroco", d2(vTroco)) : "") +
     "</pag>";
 
   const brl = (v: number) => v.toFixed(2).replace(".", ",");
