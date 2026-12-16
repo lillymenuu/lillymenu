@@ -110,6 +110,9 @@ export function usePosPedido({
   const [agendamentoConfig, setAgendamentoConfig] = useState<{ delivery: AgendamentoConfig; retirada: AgendamentoConfig } | null>(null);
   const [agendamento, setAgendamento] = useState<{ data: string; hora: string } | null>(null);
   const [agendamentoModalAberto, setAgendamentoModalAberto] = useState(false);
+  /* Pedido em edicao ja tinha agendamento: mantem mesmo se o agendamento estiver desativado na config
+     (ex.: pedido agendado vindo da loja e a config mudou depois). */
+  const [agendamentoOriginalEdicao, setAgendamentoOriginalEdicao] = useState(false);
 
   const [lojaLink, setLojaLink] = useState<string | null>(null);
   const [lojaNome, setLojaNome] = useState("");
@@ -252,6 +255,13 @@ export function usePosPedido({
         }
         if (pedido.endereco_entrega) {
           setEndereco({ ...ENDERECO_VAZIO, rua: pedido.endereco_entrega });
+        }
+        /* Agendamento do pedido original ("AAAA-MM-DD HH:MM:SS", hora local da loja): sem restaurar,
+           o salvar mandava vazio e a edicao apagava o agendamento (e ele sumia da impressao). */
+        const agendOriginal = String(pedido.agendamento ?? "").match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+        if (agendOriginal) {
+          setAgendamento({ data: agendOriginal[1], hora: agendOriginal[2] });
+          setAgendamentoOriginalEdicao(true);
         }
 
         // Taxa de entrega e desconto/cupom do pedido original precisam ser
@@ -499,7 +509,10 @@ export function usePosPedido({
           // lookup, que ja roda a mesma logica do servidor com a distancia
           // real) e sempre a fonte da verdade.
           taxa_editada: tipoPedido === "entrega" ? "1" : "0",
-          agendamento: agendamentoCfgAtual?.ativo && agendamento ? `${agendamento.data}T${agendamento.hora}` : "",
+          agendamento:
+            (agendamentoCfgAtual?.ativo || (agendamentoOriginalEdicao && tipoPedido !== "mesa")) && agendamento?.hora
+              ? `${agendamento.data}T${agendamento.hora}`
+              : "",
           pagamento: pagamentoDados.pagamentos[0]?.forma ?? "dinheiro",
           pagamentos: JSON.stringify(pagamentoDados.pagamentos),
           pagamento_dividido: pagamentoDados.pagamentoDividido ? "1" : "0",
