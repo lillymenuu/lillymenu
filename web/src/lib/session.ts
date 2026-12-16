@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { TOKEN_COOKIE } from "@/lib/authCookie";
 import { SA_TOKEN_COOKIE } from "@/lib/superAuthCookie";
@@ -22,17 +23,26 @@ import { HEADER_ROTA_API, recursosExigidosApi } from "@/lib/recursosApi";
  * de admin.ativo (ja checado dentro de validarSessao), tambem exige a loja
  * ativa — diferente do superadmin, que nao tem essa checagem.
  */
-export async function getSessaoAdmin(): Promise<AdminAutenticado | null> {
-  const store = await cookies();
-  const token = store.get(TOKEN_COOKIE)?.value;
-  if (!token) return null;
-
+/* Token + assinatura, em cache por requisicao (React cache): layout, exigirRecurso() e a pagina
+   chamam getSessaoAdmin() na mesma navegacao — sem o cache eram 3x as mesmas 2 idas ao banco, em
+   fila, antes da tela carregar os proprios dados. Em route handlers o cache nao vale (roda normal). */
+const sessaoAdminBase = cache(async (token: string): Promise<AdminAutenticado | null> => {
   const admin = await validarSessao(token);
   if (!admin || !admin.lojaAtiva) return null;
 
   /* Perfil superadmin nao esta preso a assinatura de uma loja especifica (equivalente ao
      `if ($_SESSION['admin_perfil'] !== 'superadmin')` de protect.php). */
   if (admin.perfil !== "superadmin" && (await bloquearSeAssinaturaExpirada(admin.lojaId))) return null;
+  return admin;
+});
+
+export async function getSessaoAdmin(): Promise<AdminAutenticado | null> {
+  const store = await cookies();
+  const token = store.get(TOKEN_COOKIE)?.value;
+  if (!token) return null;
+
+  const admin = await sessaoAdminBase(token);
+  if (!admin) return null;
 
   /* API do painel: o recurso precisa estar liberado no plano e no nivel do usuario (o proxy marca a
      rota em x-lm-path; telas fazem a mesma conferencia com exigirRecurso). Sem recurso = sem sessao. */

@@ -43,13 +43,52 @@ const CHAVE_POR_MENU: Record<string, string> = {
 };
 
 export async function getSidebarDataNeon(adminId: number, lojaId: number, perfil: string): Promise<SidebarData> {
-  /* 1. permissoes por usuario (menu.*), se o admin tiver um nivel atribuido */
-  const permLinhas = await db
-    .select({ permissoesJson: permissoesNiveis.permissoes_json, slug: permissoesNiveis.slug })
-    .from(permissoesUsuarios)
-    .innerJoin(permissoesNiveis, eq(permissoesNiveis.id, permissoesUsuarios.permissao_id))
-    .where(eq(permissoesUsuarios.admin_id, adminId))
-    .limit(1);
+  /* As consultas sao independentes: vao ao banco todas juntas (antes eram 5 em fila e o menu
+     roda em toda troca de tela, via layout/exigirRecurso). */
+  const [permLinhas, assLinhas, adminLinhas, cfg] = await Promise.all([
+    /* 1. permissoes por usuario (menu.*), se o admin tiver um nivel atribuido */
+    db
+      .select({ permissoesJson: permissoesNiveis.permissoes_json, slug: permissoesNiveis.slug })
+      .from(permissoesUsuarios)
+      .innerJoin(permissoesNiveis, eq(permissoesNiveis.id, permissoesUsuarios.permissao_id))
+      .where(eq(permissoesUsuarios.admin_id, adminId))
+      .limit(1),
+    /* 2. recursos do plano (recursos_json), se a loja nao for superadmin */
+    perfil !== "superadmin"
+      ? db
+          .select({
+            status: assinaturas.status,
+            trialFim: assinaturas.trial_fim,
+            cicloFim: assinaturas.ciclo_fim,
+            planoNome: planos.nome,
+            recursosJson: planos.recursos_json,
+          })
+          .from(assinaturas)
+          .leftJoin(planos, eq(planos.id, assinaturas.plano_id))
+          .where(eq(assinaturas.loja_id, lojaId))
+          .orderBy(desc(assinaturas.id))
+          .limit(1)
+      : Promise.resolve([]),
+    /* 3. admin logado (nome/email do menu + senha: so o dono tem) */
+    db.select({ nome: admins.nome, email: admins.email, senha: admins.senha }).from(admins).where(eq(admins.id, adminId)).limit(1),
+    /* 4. dados da loja (tabela configuracoes) */
+    getConfigs(lojaId, [
+      "nome_loja",
+      "loja_perfil",
+      "loja_verificada",
+      "loja_force_fechada",
+      "loja_capa",
+      "loja_contato",
+      "loja_cnpj",
+      "loja_rua",
+      "loja_numero",
+      "loja_bairro",
+      "loja_cidade",
+      "loja_estado",
+      "loja_cep",
+      "loja_complemento",
+    ]),
+  ]);
 
   const menuPermitido = new Set<string>();
   /* "Nivel 1" (Admin) e o nivel de acesso total: a lista gravada nele e de quando foi criado e nao
@@ -73,7 +112,6 @@ export async function getSidebarDataNeon(adminId: number, lojaId: number, perfil
      lista esteja vazia ou invalida; sem nivel (admin principal), sem restricao. */
   const menuRestrito = permLinhas.length > 0 && !nivelAcessoTotal;
 
-  /* 2. recursos do plano (recursos_json), se a loja nao for superadmin */
   let recursosPlano: string[] | null = null;
   let planoNome = "Customizado";
   let planoStatus = "";
@@ -81,20 +119,6 @@ export async function getSidebarDataNeon(adminId: number, lojaId: number, perfil
   let planoBadge = "";
 
   if (perfil !== "superadmin") {
-    const assLinhas = await db
-      .select({
-        status: assinaturas.status,
-        trialFim: assinaturas.trial_fim,
-        cicloFim: assinaturas.ciclo_fim,
-        planoNome: planos.nome,
-        recursosJson: planos.recursos_json,
-      })
-      .from(assinaturas)
-      .leftJoin(planos, eq(planos.id, assinaturas.plano_id))
-      .where(eq(assinaturas.loja_id, lojaId))
-      .orderBy(desc(assinaturas.id))
-      .limit(1);
-
     const ass = assLinhas[0];
     if (ass) {
       if (ass.planoNome) planoNome = ass.planoNome;
@@ -143,28 +167,11 @@ export async function getSidebarDataNeon(adminId: number, lojaId: number, perfil
     if (podeUsuario(chavePermissao) && !podePlano(chavePermissao)) bloqueadoPorPlano[chaveMenu] = true;
   }
   /* Assinatura: so o dono da loja (admin principal: perfil admin com senha; a equipe nao tem senha). */
-  const [donoLinha] = await db.select({ senha: admins.senha }).from(admins).where(eq(admins.id, adminId)).limit(1);
+  const donoLinha = adminLinhas[0];
   menu.assinatura = perfil === "admin" && Boolean(donoLinha?.senha && donoLinha.senha.trim() !== "");
   menu.lojas = perfil === "superadmin";
   menu.gerenciamento = perfil === "superadmin";
 
-  /* 3. dados da loja (tabela configuracoes) */
-  const cfg = await getConfigs(lojaId, [
-    "nome_loja",
-    "loja_perfil",
-    "loja_verificada",
-    "loja_force_fechada",
-    "loja_capa",
-    "loja_contato",
-    "loja_cnpj",
-    "loja_rua",
-    "loja_numero",
-    "loja_bairro",
-    "loja_cidade",
-    "loja_estado",
-    "loja_cep",
-    "loja_complemento",
-  ]);
 
   const lojaNome = cfg.nome_loja || "Minha Loja";
   const enderecoLinha1 = [cfg.loja_rua, cfg.loja_numero].filter(Boolean).join(", ");
@@ -174,8 +181,6 @@ export async function getSidebarDataNeon(adminId: number, lojaId: number, perfil
   const enderecoLinha4 = cfg.loja_complemento.trim();
   const enderecoLinhas = [enderecoLinha1, enderecoLinha2, enderecoLinha3, enderecoLinha4].filter((l) => l !== "");
 
-  /* 4. dados do admin logado */
-  const adminLinhas = await db.select({ nome: admins.nome, email: admins.email }).from(admins).where(eq(admins.id, adminId)).limit(1);
   const admin = adminLinhas[0];
 
   return {
