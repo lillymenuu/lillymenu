@@ -229,7 +229,7 @@ export function ProdutosManager({
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 p-6 min-[1800px]:max-w-none">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6 p-6 xl:max-w-none">
       <ScrollToTop />
       {/* Fixo no topo ao rolar; no celular fica logo abaixo do header do app (44px + py-2 + borda + safe area) */}
       <div

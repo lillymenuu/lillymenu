@@ -306,7 +306,7 @@ export function DesperdicioManager({ dadosIniciais }: { dadosIniciais: Desperdic
   const periodo = `${MESES_NOMES[dados.mes - 1]} de ${dados.ano}`;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 min-[1800px]:max-w-none p-4 sm:p-6">
+    <div className="mx-auto max-w-6xl space-y-6 xl:max-w-none p-4 sm:p-6">
       {/* Cabecalho */}
       <div ref={sentinelaRef} aria-hidden className="mb-0 h-0" />
       <div

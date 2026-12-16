@@ -31,7 +31,7 @@ export function FinancialDreManager({ dadosIniciais }: { dadosIniciais: Financei
   const meses = Array.from({ length: 12 }, (_, i) => dados.meses[String(i + 1)]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 min-[1800px]:max-w-none p-4 sm:p-6">
+    <div className="mx-auto max-w-6xl space-y-5 xl:max-w-none p-4 sm:p-6">
       <FinanceiroAtalhos />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>

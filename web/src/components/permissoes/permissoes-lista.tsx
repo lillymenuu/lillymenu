@@ -8,7 +8,7 @@ import type { NivelAcesso } from "@/lib/permissoes";
 
 export function PermissoesLista({ niveis }: { niveis: NivelAcesso[] }) {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-6 min-[1800px]:max-w-none">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-6 xl:max-w-none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/settings" className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
