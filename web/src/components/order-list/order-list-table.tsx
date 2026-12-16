@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Plus, RotateCcw, Loader2 } from "lucide-react";
+import { Plus, RotateCcw, Loader2, Filter, Search, SlidersHorizontal } from "lucide-react";
 import { imprimirManual, mensagemErroQZ } from "@/lib/impressao-qz";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -26,6 +26,7 @@ import { usePosOverlay } from "@/components/pos/pos-overlay-provider";
 import { ConfirmDialog } from "@/components/ordermanager/confirm-dialog";
 import { formatBRL, formatDataHora } from "@/components/ordermanager/constants";
 import { DateRangePicker } from "./date-range-picker";
+import { OrderListFiltrosDialog, FILTROS_VAZIOS, contarFiltros, type FiltrosAvancados } from "./order-list-filtros-dialog";
 import type { Motoboy, Pedido, PedidosListarResposta } from "@/lib/pedidos";
 import { cn } from "cn";
 import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
@@ -41,11 +42,6 @@ const STATUS_LABELS_TABELA: Record<string, string> = {
   entrega: "Em entrega",
   finalizado: "Finalizado",
   cancelado: "Cancelado",
-};
-
-const STATUS_ITEMS: Record<string, string> = {
-  "": "Todos os status",
-  ...STATUS_LABELS_TABELA,
 };
 
 const PAGAMENTO_LABELS: Record<string, string> = {
@@ -107,9 +103,47 @@ function codigoExibicao(codigo: string | number | null | undefined): string {
 
 const PILL = "inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap";
 
-function hojeISO() {
-  const d = new Date();
+function isoDe(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function hojeISO() {
+  return isoDe(new Date());
+}
+
+/* Atalhos de periodo (seletor "Periodo"); escolher datas no calendario vira "Personalizado". */
+const PERIODOS: Record<string, string> = {
+  hoje: "Hoje",
+  ontem: "Ontem",
+  "7dias": "Últimos 7 dias",
+  "30dias": "Últimos 30 dias",
+  mes: "Este mês",
+  personalizado: "Personalizado",
+};
+
+function intervaloDoPeriodo(periodo: string): [string, string] | null {
+  const hoje = new Date();
+  const diasAtras = (n: number) => {
+    const d = new Date(hoje);
+    d.setDate(d.getDate() - n);
+    return isoDe(d);
+  };
+  if (periodo === "hoje") return [isoDe(hoje), isoDe(hoje)];
+  if (periodo === "ontem") return [diasAtras(1), diasAtras(1)];
+  if (periodo === "7dias") return [diasAtras(6), isoDe(hoje)];
+  if (periodo === "30dias") return [diasAtras(29), isoDe(hoje)];
+  if (periodo === "mes") return [isoDe(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), isoDe(hoje)];
+  return null;
+}
+
+function textoPeriodo(periodo: string, ini: string, fim: string): string {
+  if (periodo === "hoje") return "de hoje";
+  if (periodo === "ontem") return "de ontem";
+  if (periodo === "7dias") return "dos últimos 7 dias";
+  if (periodo === "30dias") return "dos últimos 30 dias";
+  if (periodo === "mes") return "deste mês";
+  const br = (iso: string) => iso.split("-").reverse().slice(0, 2).join("/");
+  return ini === fim ? `de ${br(ini)}` : `de ${br(ini)} a ${br(fim)}`;
 }
 
 export function OrderListTable({
@@ -126,7 +160,11 @@ export function OrderListTable({
   phpAdminUrl: string;
 }) {
   const { abrir: abrirPos } = usePosOverlay();
-  const [status, setStatus] = useState("");
+  const [filtros, setFiltros] = useState<FiltrosAvancados>(FILTROS_VAZIOS);
+  const [filtrosOpen, setFiltrosOpen] = useState(false);
+  const [buscaTexto, setBuscaTexto] = useState("");
+  const [busca, setBusca] = useState("");
+  const [periodo, setPeriodo] = useState("hoje");
   const [dataIni, setDataIni] = useState(hojeISO());
   const [dataFim, setDataFim] = useState(hojeISO());
   const [pagina, setPagina] = useState(1);
@@ -163,7 +201,11 @@ export function OrderListTable({
         pagina: String(pagina),
         limite: String(limite),
       });
-      if (status) qs.set("status", status);
+      if (filtros.status.length) qs.set("status", filtros.status.join(","));
+      if (filtros.tipos.length) qs.set("tipos", filtros.tipos.join(","));
+      if (filtros.pagamentos.length) qs.set("pagamentos", filtros.pagamentos.join(","));
+      if (filtros.origens.length) qs.set("origens", filtros.origens.join(","));
+      if (busca) qs.set("busca", busca);
       if (dataIni) qs.set("data_ini", dataIni);
       if (dataFim) qs.set("data_fim", dataFim);
 
@@ -190,7 +232,19 @@ export function OrderListTable({
     }
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, dataIni, dataFim, pagina, limite]);
+  }, [filtros, busca, dataIni, dataFim, pagina, limite]);
+
+  /* Busca: espera parar de digitar (400ms) antes de consultar. */
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const termo = buscaTexto.trim();
+      if (termo !== busca) {
+        setBusca(termo);
+        setPagina(1);
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [buscaTexto, busca]);
 
   function mudarFiltro(fn: () => void) {
     fn();
@@ -243,43 +297,95 @@ export function OrderListTable({
         </div>
       </div>
 
-      <Card className="rounded-2xl">
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-[0.95rem] font-bold">Filtros para pedidos</div>
-            <div className="text-xs text-muted-foreground">
-              {total} pedido{total === 1 ? "" : "s"} encontrado{total === 1 ? "" : "s"}
+      <Card className="gap-0 overflow-hidden rounded-2xl py-0">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
+          <div className="flex items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Filter className="size-4" />
+            </div>
+            <div>
+              <div className="text-[0.95rem] font-semibold">Filtros para pedidos</div>
+              <div className="text-[13px] text-muted-foreground">Você está vendo os pedidos {textoPeriodo(periodo, dataIni, dataFim)}.</div>
+              <div className="text-[13px] text-muted-foreground">
+                {total} pedido{total === 1 ? "" : "s"} encontrado{total === 1 ? "" : "s"}
+              </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Select
-              items={STATUS_ITEMS}
-              value={status}
-              onValueChange={(v) => mudarFiltro(() => setStatus(v ?? ""))}
-            >
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(STATUS_ITEMS).map(([value, label]) => (
-                  <SelectItem key={value || "todos"} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <DateRangePicker
-              dataIni={dataIni}
-              dataFim={dataFim}
-              onChange={(ini, fim) =>
-                mudarFiltro(() => {
-                  setDataIni(ini);
-                  setDataFim(fim);
-                })
-              }
-            />
+          <button
+            type="button"
+            onClick={() => setFiltrosOpen(true)}
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13px] font-medium transition-colors",
+              contarFiltros(filtros) > 0 ? "border-primary/40 bg-primary/10 text-primary" : "bg-muted/50 text-muted-foreground hover:bg-muted"
+            )}
+          >
+            <SlidersHorizontal className="size-4" />
+            Filtros avançados
+            {contarFiltros(filtros) > 0 && (
+              <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
+                {contarFiltros(filtros)}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-end justify-end gap-3 border-t bg-muted/30 px-4 py-4">
+          <label className="flex w-full flex-col gap-1.5 sm:w-64">
+            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Buscar pedido</span>
+            <div className="relative">
+              <input
+                value={buscaTexto}
+                onChange={(e) => setBuscaTexto(e.target.value)}
+                placeholder="Número, nome ou telefone"
+                className="h-9 w-full rounded-lg border border-input bg-background pr-8 pl-3 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              />
+              <Search className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Período</span>
+            <div className="flex">
+              <Select
+                items={PERIODOS}
+                value={periodo}
+                onValueChange={(v) => {
+                  const p = v ?? "hoje";
+                  setPeriodo(p);
+                  const intervalo = intervaloDoPeriodo(p);
+                  if (intervalo)
+                    mudarFiltro(() => {
+                      setDataIni(intervalo[0]);
+                      setDataFim(intervalo[1]);
+                    });
+                }}
+              >
+                <SelectTrigger className="h-9! w-36 rounded-r-none bg-background text-[13px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PERIODOS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <DateRangePicker
+                dataIni={dataIni}
+                dataFim={dataFim}
+                formato="intervalo"
+                className="-ml-px h-9 w-auto rounded-l-none bg-background px-3 text-[13px]"
+                onChange={(ini, fim) => {
+                  setPeriodo("personalizado");
+                  mudarFiltro(() => {
+                    setDataIni(ini);
+                    setDataFim(fim);
+                  });
+                }}
+              />
+            </div>
           </div>
-        </CardContent>
+        </div>
       </Card>
 
       <Card className="gap-0 rounded-2xl py-0">
@@ -429,6 +535,13 @@ export function OrderListTable({
         motoboys={motoboys}
         phpAdminUrl={phpAdminUrl}
         onAtualizado={carregar}
+      />
+
+      <OrderListFiltrosDialog
+        open={filtrosOpen}
+        onOpenChange={setFiltrosOpen}
+        valor={filtros}
+        onAplicar={(f) => mudarFiltro(() => setFiltros(f))}
       />
 
       <ConfirmDialog

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { pedidos, clientes, motoboys, mesas, garcons, pedidoPagamentos, pedidoItens, pedidoItemOpcoes, pedidoComboItens, cashbackMovimentacoes, operacaoLogs, admins, configuracoes } from "@/db/schema";
 import { getConfig } from "@/db/queries/config";
@@ -84,7 +84,15 @@ const statusEmExpr = sql<string | null>`(select l.criado_em from pedido_status_l
 
 export type ListarPedidosInput = {
   lojaId: number;
-  status?: string;
+  /** Um ou mais status (filtros avancados da Lista de pedidos). */
+  status?: string | string[];
+  tipos?: string[];
+  /** Formas de pagamento: casa com a forma principal do pedido ou com qualquer parte do pagamento dividido. */
+  pagamentos?: string[];
+  /** Canais: "lilly" (tudo que nasce no sistema) ou o nome da integracao (ex.: "ifood"). */
+  origens?: string[];
+  /** Numero do pedido, nome ou telefone do cliente. */
+  busca?: string;
   dataIni?: string;
   dataFim?: string;
   pagina?: number;
@@ -115,11 +123,50 @@ export async function listarPedidos(input: ListarPedidosInput): Promise<ListarPe
   const offset = (pagina - 1) * limite;
 
   const condicoes = [eq(pedidos.loja_id, lojaId)];
-  if (input.status) condicoes.push(eq(pedidos.status, input.status as "pendente" | "aceito" | "preparando" | "entrega" | "finalizado" | "cancelado"));
+  const statusLista = (Array.isArray(input.status) ? input.status : input.status ? [input.status] : []).filter(Boolean);
+  if (statusLista.length) condicoes.push(inArray(pedidos.status, statusLista as ("pendente" | "aceito" | "preparando" | "entrega" | "finalizado" | "cancelado")[]));
+  if (input.tipos?.length) condicoes.push(inArray(pedidos.tipo, input.tipos as (typeof pedidos.tipo._.data)[]));
+  if (input.pagamentos?.length) {
+    const formas = sql.join(input.pagamentos.map((f) => sql`${f}`), sql`, `);
+    condicoes.push(
+      or(
+        inArray(pedidos.forma_pagamento, input.pagamentos),
+        sql`exists (select 1 from pedido_pagamentos pp where pp.pedido_id = ${pedidos.id} and pp.forma in (${formas}))`
+      )!
+    );
+  }
+  if (input.origens?.length) {
+    const porOrigem: SQL[] = [];
+    if (input.origens.includes("lilly")) {
+      porOrigem.push(sql`(${pedidos.origem} is null or ${pedidos.origem} in ('', 'loja', 'balcao', 'garcom', 'pdv', 'mesa'))`);
+    }
+    const externas = input.origens.filter((o) => o !== "lilly");
+    if (externas.length) porOrigem.push(inArray(pedidos.origem, externas));
+    condicoes.push(or(...porOrigem)!);
+  }
+  const busca = (input.busca ?? "").trim();
+  if (busca) {
+    const porBusca: SQL[] = [sql`${clientes.nome} ilike ${"%" + busca + "%"}`];
+    const digitos = busca.replace(/\D/g, "");
+    if (digitos.length >= 3) {
+      porBusca.push(sql`regexp_replace(${clientes.telefone}, '[^0-9]', '', 'g') like ${"%" + digitos + "%"}`);
+    }
+    if (/^#?\d+$/.test(busca)) {
+      const n = Number(busca.replace("#", ""));
+      const base = await pedidoCodigoBase(lojaId);
+      porBusca.push(inArray(pedidos.id, base > 0 ? [n, n + base] : [n]));
+    }
+    condicoes.push(or(...porBusca)!);
+  }
   if (dataIni) condicoes.push(sql`${pedidos.criado_em}::date BETWEEN ${dataIni}::date AND ${dataFim || dataIni}::date`);
   const where = and(...condicoes);
 
-  const [{ total }] = await db.select({ total: sql<string>`count(*)` }).from(pedidos).where(where);
+  /* join com clientes: a busca filtra por nome/telefone */
+  const [{ total }] = await db
+    .select({ total: sql<string>`count(*)` })
+    .from(pedidos)
+    .leftJoin(clientes, and(eq(clientes.id, pedidos.cliente_id), eq(clientes.loja_id, pedidos.loja_id)))
+    .where(where);
   const totalNum = Number(total);
   const paginas = Math.max(1, Math.ceil(totalNum / limite));
 

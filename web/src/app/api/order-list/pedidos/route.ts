@@ -7,9 +7,19 @@ export async function GET(request: NextRequest) {
   if (!sessao) return NextResponse.json({ ok: false, msg: "Nao autenticado." }, { status: 401 });
 
   const params = request.nextUrl.searchParams;
+  /* Listas separadas por virgula (filtros avancados); so letras/_ pra nao aceitar lixo. */
+  const lista = (nome: string) =>
+    (params.get(nome) ?? "")
+      .split(",")
+      .map((v) => v.trim().toLowerCase())
+      .filter((v) => /^[a-z_]{1,30}$/.test(v));
   const resultado = await listarPedidos({
     lojaId: sessao.lojaId,
-    status: params.get("status") ?? undefined,
+    status: lista("status"),
+    tipos: lista("tipos"),
+    pagamentos: lista("pagamentos"),
+    origens: lista("origens"),
+    busca: (params.get("busca") ?? "").slice(0, 80),
     dataIni: params.get("data_ini") ?? undefined,
     dataFim: params.get("data_fim") ?? undefined,
     pagina: params.get("pagina") ? Number(params.get("pagina")) : undefined,

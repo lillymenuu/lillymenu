@@ -36,6 +36,15 @@ function formatCurto(iso: string) {
   return `${String(dia).padStart(2, "0")}/${String(mes + 1).padStart(2, "0")}/${ano}`;
 }
 
+const MESES_ABREV = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/* "16 dez 00:00 — 16 dez 23:59" (Lista de pedidos) */
+function formatIntervalo(ini: string, fim: string) {
+  const a = parseISO(ini);
+  const b = parseISO(fim || ini);
+  return `${a.dia} ${MESES_ABREV[a.mes]} 00:00 — ${b.dia} ${MESES_ABREV[b.mes]} 23:59`;
+}
+
 function diasDoMes(ano: number, mes: number) {
   const primeiroDia = new Date(ano, mes, 1).getDay();
   const totalDias = new Date(ano, mes + 1, 0).getDate();
@@ -60,10 +69,16 @@ export function DateRangePicker({
   dataIni,
   dataFim,
   onChange,
+  formato = "curto",
+  className,
 }: {
   dataIni: string;
   dataFim: string;
   onChange: (dataIni: string, dataFim: string) => void;
+  /** "intervalo": rotulo com hora de inicio/fim do dia, como na Lista de pedidos. */
+  formato?: "curto" | "intervalo";
+  /** Substitui o estilo do botao (ex.: encaixado ao lado do seletor de periodo). */
+  className?: string;
 }) {
   const inicioAtual = parseISO(dataIni || dataFim);
   const [open, setOpen] = useState(false);
@@ -96,7 +111,9 @@ export function DateRangePicker({
 
   const celulas = diasDoMes(mesVisivel.ano, mesVisivel.mes);
   const rotulo =
-    dataIni && dataFim
+    dataIni && dataFim && formato === "intervalo"
+      ? formatIntervalo(dataIni, dataFim)
+      : dataIni && dataFim
       ? dataIni === dataFim
         ? formatCurto(dataIni)
         : `${formatCurto(dataIni)} - ${formatCurto(dataFim)}`
@@ -111,7 +128,10 @@ export function DateRangePicker({
       }}
     >
       <PopoverTrigger
-        className="flex h-8 w-44 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none"
+        className={cn(
+          "flex h-8 w-44 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none",
+          className
+        )}
       >
         <CalendarDays size={14} className="shrink-0 text-muted-foreground" />
         <span className="truncate">{rotulo}</span>
