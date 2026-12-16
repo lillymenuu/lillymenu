@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Filter, Loader2, Printer } from "lucide-react";
+import { Check, Copy, Filter, Loader2, Printer } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -65,6 +65,19 @@ export function NfceNotasEmitidas({ dadosIniciais }: { dadosIniciais: Dados }) {
   const [carregando, setCarregando] = useState(false);
   const primeiraRenderRef = useRef(true);
   const [imprimindo, setImprimindo] = useState<number | null>(null);
+  /* Chave de acesso copiada agora ha pouco: o icone vira um check por 1,5s. */
+  const [chaveCopiada, setChaveCopiada] = useState<string | null>(null);
+
+  async function copiarChave(chave: string) {
+    try {
+      await navigator.clipboard.writeText(chave);
+      setChaveCopiada(chave);
+      toast.success("Chave de acesso copiada");
+      setTimeout(() => setChaveCopiada((atual) => (atual === chave ? null : atual)), 1500);
+    } catch {
+      toast.error("Não foi possível copiar a chave.");
+    }
+  }
 
   /* Nota do emissor proprio: DANFE em ESC/POS na termica dos pedidos (QZ Tray). Nota de
      provedor externo (PlugNotas/Focus) so tem o PDF deles: abre numa aba. */
@@ -210,8 +223,25 @@ export function NfceNotasEmitidas({ dadosIniciais }: { dadosIniciais: Dados }) {
                         {n.pagamentos.length > 0 ? n.pagamentos.map((p) => PAGAMENTO_LABELS[p] ?? p).join(" + ") : "-"}
                       </TableCell>
                       <TableCell className="text-muted-foreground">{n.protocolo ?? "-"}</TableCell>
-                      <TableCell className="max-w-40 truncate text-muted-foreground" title={n.chave ?? ""}>
-                        {n.chave ?? "-"}
+                      <TableCell className="text-muted-foreground">
+                        {n.chave ? (
+                          <div className="flex max-w-48 items-center gap-1">
+                            <span className="min-w-0 truncate" title={n.chave}>
+                              {n.chave}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void copiarChave(n.chave!)}
+                              className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+                              aria-label="Copiar chave de acesso"
+                              title="Copiar chave de acesso"
+                            >
+                              {chaveCopiada === n.chave ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+                            </button>
+                          </div>
+                        ) : (
+                          "-"
+                        )}
                       </TableCell>
                       <TableCell>
                         {n.pdfUrl ? (
