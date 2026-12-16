@@ -20,6 +20,7 @@ import { CodigoGeradoDialog } from "@/components/waitermode/codigo-gerado-dialog
 import { MesaQrCodeDialog } from "@/components/waitermode/mesa-qrcode-dialog";
 import type { Garcom, Mesa, ModoGarcomDetalheResposta, ModoGarcomStats, PedidoMesa } from "@/lib/modoGarcom";
 import { cn } from "cn";
+import { usePolling } from "@/lib/usePolling";
 
 /* O banco so guarda o hash do codigo de acesso do garcom — o texto puro so existe no momento em
    que e gerado. Persistimos ele aqui (so neste navegador) pra sobreviver a um F5 da tela, ja que
@@ -124,13 +125,12 @@ export function WaiterModeManager({ dadosIniciais }: { dadosIniciais: ModoGarcom
   useEffect(() => {
     carregarPedidos();
     carregarStats();
-    const timer = setInterval(() => {
-      if (aba === "pedidos") carregarPedidos();
-      carregarStats();
-    }, 6000);
-    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aba]);
+  usePolling(() => {
+    if (aba === "pedidos") carregarPedidos();
+    carregarStats();
+  }, 6000);
 
   async function mudarStatusPedido(id: number, status: string) {
     try {

@@ -16,6 +16,7 @@ import { formatarPreco } from "@/lib/store/format";
 import { PRODUTO_IMAGEM_PADRAO } from "@/lib/produtoImagem";
 import type { StoreCartItem, StoreCategoria, StoreCombo, StoreProduto } from "@/lib/store/types";
 import type { MesaGarcom, PedidoAbertoGarcom, PerfilGarcomLoja } from "@/db/queries/modoGarcom";
+import { usePolling } from "@/lib/usePolling";
 
 type Etapa = "mesas" | "cardapio";
 
@@ -109,9 +110,8 @@ function GarcomAppInterno({
   useEffect(() => {
     if (navView !== "abertos") return;
     carregarAbertos();
-    const t = setInterval(carregarAbertos, 15000);
-    return () => clearInterval(t);
   }, [navView]);
+  usePolling(carregarAbertos, 15000, navView === "abertos");
 
   function marcarContaEntregue(mesaId: number | null) {
     if (!mesaId) return;

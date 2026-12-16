@@ -23,6 +23,7 @@ import { WlMensagemBubble } from "@/components/whatslilly/wl-mensagem-bubble";
 import { wlAvatarColor, wlInitials, wlTimeAgo } from "@/lib/whatslilly";
 import type { WlConversa, WlConversasResposta, WlMensagem, WlMensagensResposta, WlPedidoResumo, WlPollResposta } from "@/lib/whatslilly";
 import { cn } from "cn";
+import { usePolling } from "@/lib/usePolling";
 
 type ConversaAtivaInfo = { id: number; nome: string; numero: string };
 
@@ -89,16 +90,11 @@ export function WhatslillyManager({ dadosIniciais }: { dadosIniciais: WlConversa
   }
 
   // Poll da lista de conversas quando nenhuma esta aberta (10s, igual ao legado)
-  useEffect(() => {
-    if (conversaAtiva) return;
-    const t = setInterval(() => carregarConversas(), 10000);
-    return () => clearInterval(t);
-  }, [conversaAtiva]);
+  usePolling(() => carregarConversas(), 10000, !conversaAtiva);
 
   // Poll de mensagens novas da conversa aberta (4s, igual ao legado)
-  useEffect(() => {
-    if (!conversaAtiva) return;
-    const t = setInterval(async () => {
+  usePolling(
+    async () => {
       const id = conversaAtivaIdRef.current;
       if (!id) return;
       try {
@@ -113,9 +109,10 @@ export function WhatslillyManager({ dadosIniciais }: { dadosIniciais: WlConversa
       } catch {
         // silencioso — proximo poll tenta de novo
       }
-    }, 4000);
-    return () => clearInterval(t);
-  }, [conversaAtiva]);
+    },
+    4000,
+    !!conversaAtiva
+  );
 
   useEffect(() => {
     messagesAreaRef.current?.scrollTo({ top: messagesAreaRef.current.scrollHeight });

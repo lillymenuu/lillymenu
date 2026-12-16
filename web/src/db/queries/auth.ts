@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { and, eq, gt, sql as rawSql } from "drizzle-orm";
 import { db } from "@/db";
 import { admins, adminApiTokens, lojas } from "@/db/schema";
+import { CacheCurto } from "@/lib/cacheCurto";
 
 /*
  * Autenticacao 100% no Neon — substitui o token Bearer que hoje vem do PHP
@@ -142,6 +143,9 @@ export async function criarSessao(adminId: number, lojaId: number): Promise<stri
 }
 
 /** Valida um token de sessao e devolve o admin autenticado, ou null. */
+/** Sessoes ja validadas, 30s em memoria (ver getSessaoAdmin em lib/session). */
+export const cacheSessaoAdmin = new CacheCurto<AdminAutenticado>(30_000);
+
 export async function validarSessao(token: string): Promise<AdminAutenticado | null> {
   if (!/^[a-f0-9]{96}$/i.test(token)) return null;
   const hash = createHash("sha256").update(token).digest("hex");
@@ -179,6 +183,7 @@ export async function validarSessao(token: string): Promise<AdminAutenticado | n
 /** Encerra a sessao (logout). */
 export async function revogarSessao(token: string): Promise<void> {
   if (!/^[a-f0-9]{96}$/i.test(token)) return;
+  cacheSessaoAdmin.delete(token);
   const hash = createHash("sha256").update(token).digest("hex");
   await db.delete(adminApiTokens).where(eq(adminApiTokens.token_hash, hash));
 }

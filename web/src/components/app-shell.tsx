@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "sonner";
@@ -14,6 +14,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { PosOverlayProvider, usePosOverlay } from "@/components/pos/pos-overlay-provider";
 import { ValidadeAviso } from "@/components/produtos/validade-aviso";
 import { iniciarFilaImpressao } from "@/lib/impressao-qz";
+import { usePolling } from "@/lib/usePolling";
+import { EVENTO_SUPORTE_NAO_LIDAS } from "@/components/suporte/suporte-flutuante";
 import { cn } from "cn";
 import { Poppins } from "next/font/google";
 
@@ -71,26 +73,6 @@ function AppShellInner({
   const pathname = usePathname();
   const { abrir: abrirPos } = usePosOverlay();
 
-  useEffect(() => {
-    if (!sidebarData.menu.whatslilly) return;
-    let ativo = true;
-    async function carregar() {
-      try {
-        const res = await fetch("/api/whatslilly/nao-lidas");
-        const data = await res.json();
-        if (ativo && data.ok) setWlNaoLidas(data.total_nao_lidas);
-      } catch {
-        // silencioso — proximo poll tenta de novo
-      }
-    }
-    carregar();
-    const interval = setInterval(carregar, 15000);
-    return () => {
-      ativo = false;
-      clearInterval(interval);
-    };
-  }, [sidebarData.menu.whatslilly]);
-
   /* Primeiro acesso: enquanto Informacoes da loja nao chega a 100%, o painel fica preso em
      /settings (o modal abre sozinho la, sem poder fechar). */
   const presoNoCadastro = cadastroPendente && pathname !== "/settings";
@@ -101,24 +83,29 @@ function AppShellInner({
   /* Computador com impressora vinculada atende pedidos de impressao vindos de outros computadores. */
   useEffect(() => iniciarFilaImpressao(), []);
 
+  /* Contadores do menu (WhatsLilly e Suporte) numa chamada so, so com a aba visivel; recarrega ao
+     trocar de tela (o contador do Suporte zera ao abrir /suporte). O balao flutuante do suporte
+     (dashboard) recebe o mesmo numero pelo evento, sem poll proprio. */
+  const comWhatsLilly = !!sidebarData.menu.whatslilly;
+  const carregarContadores = useCallback(
+    () =>
+      fetch(`/api/painel/contadores${comWhatsLilly ? "?wl=1" : ""}`, { cache: "no-store" })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!data.ok) return;
+          setSuporteNaoLidas(Number(data.suporte) || 0);
+          setWlNaoLidas(Number(data.whatslilly) || 0);
+          window.dispatchEvent(new CustomEvent(EVENTO_SUPORTE_NAO_LIDAS, { detail: Number(data.suporte) || 0 }));
+        })
+        .catch(() => {
+          // silencioso — proximo poll tenta de novo
+        }),
+    [comWhatsLilly]
+  );
   useEffect(() => {
-    let ativo = true;
-    async function carregar() {
-      try {
-        const res = await fetch("/api/suporte/nao-lidas");
-        const data = await res.json();
-        if (ativo && data.ok) setSuporteNaoLidas(data.unread);
-      } catch {
-        // silencioso — proximo poll tenta de novo
-      }
-    }
-    carregar();
-    const interval = setInterval(carregar, 15000);
-    return () => {
-      ativo = false;
-      clearInterval(interval);
-    };
-  }, [pathname]);
+    void carregarContadores();
+  }, [carregarContadores, pathname]);
+  usePolling(carregarContadores, 15000);
 
   useEffect(() => {
     try {

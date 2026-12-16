@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { OrderDetailDialog } from "@/components/ordermanager/order-detail-dialog";
 import type { Motoboy } from "@/lib/pedidos";
 import { cn } from "cn";
+import { usePolling } from "@/lib/usePolling";
 
 type NotifPedido = {
   id: number;
@@ -95,9 +96,9 @@ export function PosNotificacoes({ phpAdminUrl }: { phpAdminUrl: string }) {
       semHistorico.current = false;
     }
     carregar();
-    const intervalo = setInterval(carregar, 10000);
-    return () => clearInterval(intervalo);
   }, [carregar]);
+  /* So com a aba visivel: o alarme de pedido novo em segundo plano e do sino (NotificationBell). */
+  usePolling(carregar, 10000);
 
   function marcarVisto(id: number) {
     if (vistos.has(id)) return;

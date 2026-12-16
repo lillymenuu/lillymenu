@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ordermanager/confirm-dialog";
 import { formatarCodigoPareamento, limparCodigoPareamento, TAMANHO_CODIGO, type TvAdmin } from "@/lib/midiaIndoor";
 import { TvConfigDialog } from "./tv-config-dialog";
+import { usePolling } from "@/lib/usePolling";
 
 type TvLista = TvAdmin & { online: boolean };
 
@@ -74,10 +75,7 @@ export function MidiaIndoorManager({
   }
 
   /* Status online/offline das TVs. */
-  useEffect(() => {
-    const t = setInterval(recarregar, 30000);
-    return () => clearInterval(t);
-  }, []);
+  usePolling(recarregar, 30000);
 
   async function copiarLink() {
     try {

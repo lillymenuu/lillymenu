@@ -4,7 +4,8 @@ import { cookies, headers } from "next/headers";
 import { TOKEN_COOKIE } from "@/lib/authCookie";
 import { SA_TOKEN_COOKIE } from "@/lib/superAuthCookie";
 import { GARCOM_TOKEN_COOKIE } from "@/lib/garcomAuthCookie";
-import { validarSessao, type AdminAutenticado } from "@/db/queries/auth";
+import { cacheSessaoAdmin, validarSessao, type AdminAutenticado } from "@/db/queries/auth";
+import { CacheCurto } from "@/lib/cacheCurto";
 import { exigirSuperadmin } from "@/db/queries/superadminAuth";
 import { validarSessaoGarcom, type GarcomAutenticado } from "@/db/queries/garcomAuth";
 import { bloquearSeAssinaturaExpirada, lojaPublicaBloqueada } from "@/db/queries/assinatura";
@@ -25,16 +26,36 @@ import { HEADER_ROTA_API, recursosExigidosApi } from "@/lib/recursosApi";
  */
 /* Token + assinatura, em cache por requisicao (React cache): layout, exigirRecurso() e a pagina
    chamam getSessaoAdmin() na mesma navegacao — sem o cache eram 3x as mesmas 2 idas ao banco, em
-   fila, antes da tela carregar os proprios dados. Em route handlers o cache nao vale (roda normal). */
+   fila, antes da tela carregar os proprios dados. Em route handlers o cache nao vale (roda normal).
+   Alem disso, sessao valida fica 30s em memoria (cacheSessaoAdmin): os polls do painel (sino,
+   contadores, fila de impressao...) chamam a API a cada poucos segundos e cada chamada repetia
+   essas consultas. Efeito colateral aceito: usuario/loja desativados ou assinatura vencida levam
+   ate 30s pra valer (o logout limpa na hora, ver revogarSessao). Sessao invalida nao e guardada. */
 const sessaoAdminBase = cache(async (token: string): Promise<AdminAutenticado | null> => {
+  const guardada = cacheSessaoAdmin.get(token);
+  if (guardada) return guardada;
+
   const admin = await validarSessao(token);
   if (!admin || !admin.lojaAtiva) return null;
 
   /* Perfil superadmin nao esta preso a assinatura de uma loja especifica (equivalente ao
      `if ($_SESSION['admin_perfil'] !== 'superadmin')` de protect.php). */
   if (admin.perfil !== "superadmin" && (await bloquearSeAssinaturaExpirada(admin.lojaId))) return null;
+  cacheSessaoAdmin.set(token, admin);
   return admin;
 });
+
+/* Permissoes do menu pra conferir o recurso das APIs: mesma ideia, 30s em memoria por usuario.
+   As telas (exigirRecurso/layout) continuam lendo fresco. */
+const cacheMenuApi = new CacheCurto<Record<string, boolean>>(30_000);
+async function menuParaApi(adminId: number, lojaId: number, perfil: string): Promise<Record<string, boolean>> {
+  const chave = `${adminId}:${lojaId}:${perfil}`;
+  const guardado = cacheMenuApi.get(chave);
+  if (guardado) return guardado;
+  const { menu } = await getSidebarDataNeon(adminId, lojaId, perfil);
+  cacheMenuApi.set(chave, menu);
+  return menu;
+}
 
 export async function getSessaoAdmin(): Promise<AdminAutenticado | null> {
   const store = await cookies();
@@ -49,8 +70,8 @@ export async function getSessaoAdmin(): Promise<AdminAutenticado | null> {
   const rotaApi = (await headers()).get(HEADER_ROTA_API);
   const exigidos = rotaApi ? recursosExigidosApi(rotaApi) : null;
   if (exigidos) {
-    const sidebar = await getSidebarDataNeon(admin.id, admin.lojaId, admin.perfil);
-    if (!exigidos.some((k) => sidebar.menu[k])) return null;
+    const menu = await menuParaApi(admin.id, admin.lojaId, admin.perfil);
+    if (!exigidos.some((k) => menu[k])) return null;
   }
 
   return admin;

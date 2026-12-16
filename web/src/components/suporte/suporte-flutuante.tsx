@@ -5,7 +5,9 @@ import { Loader2, MessageCircle, X } from "lucide-react";
 import { cn } from "cn";
 import { SuporteChat, type SuporteMensagem } from "@/components/suporte/suporte-chat";
 
-const POLL_NAO_LIDAS_MS = 15000;
+/* O AppShell busca os contadores do menu (inclui o do suporte) e avisa por este evento: o balao
+   nao precisa de poll proprio. */
+export const EVENTO_SUPORTE_NAO_LIDAS = "lm:suporte-nao-lidas";
 
 /*
  * Bate-papo flutuante do suporte (dashboard). So aparece para lojas que ja iniciaram conversa na
@@ -28,25 +30,12 @@ export function SuporteFlutuante({
   const [carregando, setCarregando] = useState(false);
   const [naoLidas, setNaoLidas] = useState(naoLidasIniciais);
 
-  /* Contador de nao lidas enquanto o painel esta fechado. */
+  /* Contador de nao lidas enquanto o painel esta fechado (vem do poll do AppShell). */
   useEffect(() => {
     if (aberto) return;
-    let ativo = true;
-    async function buscar() {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const res = await fetch("/api/suporte/nao-lidas");
-        const data = await res.json();
-        if (ativo && data.ok) setNaoLidas(Number(data.unread) || 0);
-      } catch {
-        // proximo poll tenta de novo
-      }
-    }
-    const t = setInterval(buscar, POLL_NAO_LIDAS_MS);
-    return () => {
-      ativo = false;
-      clearInterval(t);
-    };
+    const aoAtualizar = (e: Event) => setNaoLidas(Number((e as CustomEvent<number>).detail) || 0);
+    window.addEventListener(EVENTO_SUPORTE_NAO_LIDAS, aoAtualizar);
+    return () => window.removeEventListener(EVENTO_SUPORTE_NAO_LIDAS, aoAtualizar);
   }, [aberto]);
 
   async function abrir() {

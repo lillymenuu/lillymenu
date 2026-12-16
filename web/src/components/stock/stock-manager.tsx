@@ -16,6 +16,7 @@ import { AdicionarEstoqueDialog } from "./adicionar-estoque-dialog";
 import type { EstoqueItem } from "@/lib/estoque";
 import { cn } from "cn";
 import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
+import { usePolling } from "@/lib/usePolling";
 
 const ORDENAR_ITEMS: Record<string, string> = {
   quantidade_desc: "Quantidade de itens",
@@ -67,10 +68,7 @@ export function StockManager({
     }
   }
 
-  useEffect(() => {
-    const id = setInterval(atualizar, 12000);
-    return () => clearInterval(id);
-  }, []);
+  usePolling(atualizar, 12000);
 
   useEffect(() => {
     pausadoRef.current = produtoEditando !== null || adicionarOpen;
