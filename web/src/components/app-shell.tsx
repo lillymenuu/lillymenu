@@ -414,6 +414,8 @@ function AppShellInner({
                     {items.map((item) => {
                       const Icon = item.icon;
                       const active = pathname === item.href;
+                      /* Icone na altura do texto (16px); recolhido no computador fica maior (20px), sozinho na barra. */
+                      const iconeClasse = cn("size-4 shrink-0", collapsed && "md:size-5");
                       const itemBloqueado = bloqueado && item.href !== "/plan-details";
                       const className = cn(
                         "relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors max-md:rounded-xl max-md:py-3 max-md:text-[14px]",
@@ -431,8 +433,8 @@ function AppShellInner({
                       if (itemBloqueado) {
                         const itemBloqueadoNode = (
                           <span className={className} aria-disabled="true">
-                            <Icon size={20} className="shrink-0" />
-                            <span className={cn("min-w-0 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                            <Icon className={iconeClasse} />
+                            <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
                           </span>
                         );
                         return (
@@ -449,12 +451,12 @@ function AppShellInner({
                         const linkUpgrade = (
                           <Link href="/plan-details" className={cn(className, !collapsed && "text-foreground/45")} onClick={() => setMobileOpen(false)}>
                             <span className="relative shrink-0">
-                              <Icon size={20} />
+                              <Icon className={iconeClasse} />
                               <span className="absolute -bottom-1 -right-1.5 flex size-3.5 items-center justify-center rounded-full bg-card text-foreground/70 ring-1 ring-border">
                                 <Lock className="size-2" strokeWidth={3} />
                               </span>
                             </span>
-                            <span className={cn("min-w-0 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                            <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
                             <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>
                               <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-semibold leading-none text-white">novo</span>
                             </span>
@@ -498,22 +500,22 @@ function AppShellInner({
                             setMobileOpen(false);
                           }}
                         >
-                          <Icon size={20} className="shrink-0" />
-                          <span className={cn("min-w-0 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                          <Icon className={iconeClasse} />
+                          <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
                           {badge && <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>{badge}</span>}
                           {pontoNovo}
                         </button>
                       ) : item.migrated ? (
                         <Link href={item.href} className={className} onClick={() => setMobileOpen(false)}>
-                          <Icon size={20} className="shrink-0" />
-                          <span className={cn("min-w-0 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                          <Icon className={iconeClasse} />
+                          <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
                           {badge && <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>{badge}</span>}
                           {pontoNovo}
                         </Link>
                       ) : (
                         <a href={`${phpAdminUrl}${item.href}`} className={className}>
-                          <Icon size={20} className="shrink-0" />
-                          <span className={cn("min-w-0 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                          <Icon className={iconeClasse} />
+                          <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
                           {badge && <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>{badge}</span>}
                           {pontoNovo}
                         </a>
