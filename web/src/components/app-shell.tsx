@@ -234,8 +234,11 @@ function AppShellInner({
         onTouchCancel={onToqueFim}
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-52 shrink-0 overflow-hidden transition-[transform,width] duration-300 ease-in-out md:sticky md:top-0 md:h-screen md:translate-x-0",
-          /* Vidro: desfoque do fundo + filete claro na borda direita e brilho interno no topo. */
-          "backdrop-blur-2xl backdrop-saturate-150 shadow-[inset_-1px_0_0_rgba(255,255,255,.55),inset_0_1px_0_rgba(255,255,255,.35)]",
+          /* Aberto: fundo branco solido com filete cinza na borda direita. Recolhido: vidro marrom
+             (desfoque do fundo + filete claro na borda direita e brilho interno no topo). */
+          collapsed
+            ? "backdrop-blur-2xl backdrop-saturate-150 shadow-[inset_-1px_0_0_rgba(255,255,255,.55),inset_0_1px_0_rgba(255,255,255,.35)]"
+            : "md:shadow-[inset_-1px_0_0_var(--border)]",
           /* Celular: gaveta larga, cantos arredondados e curva de abertura de app. */
           "max-md:w-[62vw] max-md:max-w-[240px] max-md:rounded-r-3xl max-md:ease-[cubic-bezier(0.32,0.72,0,1)]",
           mobileOpen ? "translate-x-0 max-md:shadow-2xl" : "-translate-x-full",
@@ -255,7 +258,7 @@ function AppShellInner({
         <div
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-0 bg-gradient-to-b from-white/80 to-white/65 transition-opacity duration-300",
+            "pointer-events-none absolute inset-0 bg-white transition-opacity duration-300",
             collapsed ? "opacity-0" : "opacity-100"
           )}
         />
@@ -422,7 +425,7 @@ function AppShellInner({
                               ? "bg-white/20 font-medium text-white"
                               : "text-white/80 hover:bg-white/10 hover:text-white"
                             : active
-                              ? "bg-primary/5 font-medium text-primary"
+                              ? "bg-[#f4f4f5] font-medium text-foreground"
                               : "text-foreground/70 hover:bg-muted hover:text-foreground"
                       );
                       if (itemBloqueado) {
