@@ -229,6 +229,16 @@
   .scrollbar-hover-fade::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in oklch, currentColor 45%, transparent);
   }
+  /* Barra de rolagem da pagina no painel admin (app-shell.tsx poe .admin-app no <html>): fina e
+     transparente, aparece com o mouse sobre a pagina, igual a do menu lateral. */
+  html.admin-app {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color 0.2s;
+  }
+  html.admin-app:hover {
+    scrollbar-color: color-mix(in oklch, var(--foreground) 25%, transparent) transparent;
+  }
 }
 /*
  * Landing page (superficie publica, modo Persuade). Direcao visual v2:
