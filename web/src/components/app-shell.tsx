@@ -434,7 +434,7 @@ function AppShellInner({
                         const itemBloqueadoNode = (
                           <span className={className} aria-disabled="true">
                             <Icon className={iconeClasse} />
-                            <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                            <span className={cn("min-w-0 flex-1 truncate text-left", collapsed && "md:hidden")}>{item.label}</span>
                           </span>
                         );
                         return (
@@ -456,7 +456,7 @@ function AppShellInner({
                                 <Lock className="size-2" strokeWidth={3} />
                               </span>
                             </span>
-                            <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                            <span className={cn("min-w-0 flex-1 truncate text-left", collapsed && "md:hidden")}>{item.label}</span>
                             <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>
                               <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-semibold leading-none text-white">novo</span>
                             </span>
@@ -501,21 +501,21 @@ function AppShellInner({
                           }}
                         >
                           <Icon className={iconeClasse} />
-                          <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                          <span className={cn("min-w-0 flex-1 truncate text-left", collapsed && "md:hidden")}>{item.label}</span>
                           {badge && <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>{badge}</span>}
                           {pontoNovo}
                         </button>
                       ) : item.migrated ? (
                         <Link href={item.href} className={className} onClick={() => setMobileOpen(false)}>
                           <Icon className={iconeClasse} />
-                          <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                          <span className={cn("min-w-0 flex-1 truncate text-left", collapsed && "md:hidden")}>{item.label}</span>
                           {badge && <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>{badge}</span>}
                           {pontoNovo}
                         </Link>
                       ) : (
                         <a href={`${phpAdminUrl}${item.href}`} className={className}>
                           <Icon className={iconeClasse} />
-                          <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>{item.label}</span>
+                          <span className={cn("min-w-0 flex-1 truncate text-left", collapsed && "md:hidden")}>{item.label}</span>
                           {badge && <span className={cn("ml-auto flex shrink-0", collapsed && "md:hidden")}>{badge}</span>}
                           {pontoNovo}
                         </a>
