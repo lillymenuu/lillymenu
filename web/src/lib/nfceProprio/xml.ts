@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomInt } from "crypto";
+import { createHash, createSign, randomInt } from "crypto";
 import { assinar } from "@/lib/nfceProprio/assinatura";
 import { configUf, type Ambiente } from "@/lib/nfceProprio/webservices";
 import type { CertificadoA1 } from "@/lib/nfceProprio/certificado";
@@ -59,6 +59,12 @@ function digitoVerificador(base43: string): string {
 
 export function gerarCNF(): string {
   return String(randomInt(10_000_000, 99_999_999));
+}
+
+/** Mesma chave com outro tipo de emissao (posicao 35) e o digito verificador recalculado. */
+export function chaveComTpEmis(chave: string, tpEmis: number): string {
+  const base = chave.slice(0, 34) + String(tpEmis) + chave.slice(35, 43);
+  return base + digitoVerificador(base);
 }
 
 export function montarChave(p: { cUF: string; data: Date; offset: string; cnpj: string; serie: number; numero: number; tpEmis: number; cNF: string }): string {
@@ -151,7 +157,11 @@ export type DadosNfce = {
   fonteTributos?: string | null;
   respTec?: ResponsavelTecnico | null;
   csc?: { id: string; codigo: string } | null;
+  /** Contingencia off-line (tpEmis 9): emitida sem a SEFAZ, transmitida depois. `inicio` = dhCont (nao pode ser depois do dhEmi). */
+  contingencia?: { inicio: Date; justificativa: string } | null;
 };
+
+export const JUSTIFICATIVA_CONTINGENCIA = "SEFAZ indisponivel - sem resposta do servidor de autorizacao da NFC-e";
 
 export type NfceGerada = { xml: string; chave: string; qrCode: string; urlChave: string; valorTotal: number };
 
@@ -216,7 +226,9 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
   const uf = configUf(d.emitente.uf);
   const e = d.emitente;
   const homologacao = d.ambiente === 2;
-  const chave = montarChave({ cUF: uf.cUF, data: d.dataEmissao, offset: uf.offset, cnpj: so(e.cnpj), serie: d.serie, numero: d.numero, tpEmis: 1, cNF: d.cNF });
+  const cont = d.contingencia ?? null;
+  const tpEmis = cont ? 9 : 1;
+  const chave = montarChave({ cUF: uf.cUF, data: d.dataEmissao, offset: uf.offset, cnpj: so(e.cnpj), serie: d.serie, numero: d.numero, tpEmis, cNF: d.cNF });
   const id = `NFe${chave}`;
 
   if (d.itens.length === 0) throw new Error("Pedido sem itens.");
@@ -304,7 +316,7 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     t("idDest", "1") +
     t("cMunFG", so(e.codigoMunicipio)) +
     t("tpImp", "4") +
-    t("tpEmis", "1") +
+    t("tpEmis", String(tpEmis)) +
     t("cDV", chave.slice(-1)) +
     t("tpAmb", String(d.ambiente)) +
     t("finNFe", "1") +
@@ -312,7 +324,8 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     t("indPres", String(d.indPres)) +
     (d.indPres === 4 ? t("indIntermed", "0") : "") +
     t("procEmi", "0") +
-    t("verProc", VERSAO_APLICATIVO);
+    t("verProc", VERSAO_APLICATIVO) +
+    (cont ? t("dhCont", dataHoraSefaz(cont.inicio, uf.offset)) + t("xJust", txt(cont.justificativa, 256)) : "");
 
   const fone = so(e.fone);
   const emit =
@@ -427,7 +440,9 @@ export function gerarNfce(d: DadosNfce, cert: CertificadoA1): NfceGerada {
     "</infNFe>";
 
   const assinatura = assinar(infNFe, id, cert);
-  const qrCode = montarQrCode(chave, d.ambiente, uf, d.csc ?? null);
+  const qrCode = cont
+    ? montarQrCodeOffline({ chave, ambiente: d.ambiente, uf, csc: d.csc ?? null, dhEmi: dataHoraSefaz(d.dataEmissao, uf.offset), vNF, assinatura, destinatario: doc, cert })
+    : montarQrCode(chave, d.ambiente, uf, d.csc ?? null);
   const urlChave = homologacao ? uf.urlChaveHomologacao : uf.urlChaveProducao;
 
   const xml = `<NFe xmlns="${NS_NFE}">${semXmlnsRedundante(infNFe)}<infNFeSupl>${t("qrCode", `<![CDATA[${qrCode}]]>`)}${t("urlChave", urlChave)}</infNFeSupl>${assinatura}</NFe>`;
@@ -457,6 +472,68 @@ function montarQrCode(chave: string, ambiente: Ambiente, uf: ReturnType<typeof c
     return `${base}?p=${parametros}|${hash}`;
   }
   return `${base}?p=${chave}|3|${ambiente}`;
+}
+
+/*
+ * QR Code da contingencia off-line (tpEmis 9) — NT 2025.001 / Manual do DANFE NFC-e:
+ *  - v2 (com CSC): chave|2|tpAmb|dia|vNF|digVal|idCSC|hash, digVal = DigestValue da assinatura em
+ *    hexadecimal (do texto base64) e hash = SHA-1 dos parametros + CSC.
+ *  - v3 (sem CSC): chave|3|tpAmb|dia|vNF[|tpIdDest|idDest]|assinatura, assinatura = RSA-SHA1 com o
+ *    certificado da loja sobre os parametros anteriores, em base64. tpIdDest 1 = CNPJ, 2 = CPF; sem
+ *    destinatario na nota os dois campos nao vao (regra 397 da NT).
+ */
+function montarQrCodeOffline(p: {
+  chave: string;
+  ambiente: Ambiente;
+  uf: ReturnType<typeof configUf>;
+  csc: { id: string; codigo: string } | null;
+  dhEmi: string;
+  vNF: number;
+  assinatura: string;
+  destinatario: string;
+  cert: CertificadoA1;
+}): string {
+  const base = p.ambiente === 1 ? p.uf.qrCodeProducao : p.uf.qrCodeHomologacao;
+  const dia = p.dhEmi.slice(8, 10);
+  const valor = d2(p.vNF);
+  if (p.csc && p.csc.id && p.csc.codigo) {
+    const digest = p.assinatura.match(/<DigestValue>([^<]+)<\/DigestValue>/)?.[1] ?? "";
+    const digVal = Buffer.from(digest, "utf8").toString("hex").toUpperCase();
+    const idToken = String(Number(so(p.csc.id)));
+    const parametros = `${p.chave}|2|${p.ambiente}|${dia}|${valor}|${digVal}|${idToken}`;
+    const hash = createHash("sha1").update(parametros + p.csc.codigo.trim(), "utf8").digest("hex").toUpperCase();
+    return `${base}?p=${parametros}|${hash}`;
+  }
+  const dest = p.destinatario.length === 14 ? `|1|${p.destinatario}` : p.destinatario.length === 11 ? `|2|${p.destinatario}` : "";
+  const parametros = `${p.chave}|3|${p.ambiente}|${dia}|${valor}${dest}`;
+  const assinatura = createSign("RSA-SHA1").update(parametros, "utf8").sign(p.cert.chavePrivadaPem, "base64");
+  return `${base}?p=${parametros}|${assinatura}`;
+}
+
+/**
+ * NFC-e NORMAL (tpEmis 1) equivalente a uma de contingencia: mesmo conteudo, sem dhCont/xJust, com a
+ * chave de tpEmis 1. Serve pro caso em que a tentativa normal ficou sem resposta mas FOI autorizada
+ * (a contingencia com o mesmo numero volta 539): como o XML e gerado de forma deterministica, refazer
+ * a assinatura reproduz o XML enviado naquela tentativa — confirmado comparando o digest com o digVal
+ * do protocolo antes de usar.
+ */
+export function nfceNormalDaContingencia(xmlContingencia: string, cert: CertificadoA1, ambiente: Ambiente, ufSigla: string, csc: { id: string; codigo: string } | null): { xml: string; chave: string; digest: string } | null {
+  const inf = xmlContingencia.match(/<infNFe [^>]*>[\s\S]*?<\/infNFe>/)?.[0];
+  const chaveCont = inf?.match(/Id="NFe(\d{44})"/)?.[1];
+  const urlChave = xmlContingencia.match(/<urlChave>([^<]*)<\/urlChave>/)?.[1];
+  if (!inf || !chaveCont || urlChave == null) return null;
+  const chave = chaveComTpEmis(chaveCont, 1);
+  const id = `NFe${chave}`;
+  const infNormal = inf
+    .replace(`Id="NFe${chaveCont}"`, `Id="${id}"`)
+    .replace("<tpEmis>9</tpEmis>", "<tpEmis>1</tpEmis>")
+    .replace(/<cDV>\d<\/cDV>/, `<cDV>${chave.slice(-1)}</cDV>`)
+    .replace(/<dhCont>[^<]*<\/dhCont><xJust>[^<]*<\/xJust>/, "");
+  const canonico = infNormal.replace("<infNFe ", `<infNFe xmlns="${NS_NFE}" `);
+  const assinatura = assinar(canonico, id, cert);
+  const qrCode = montarQrCode(chave, ambiente, configUf(ufSigla), csc);
+  const xml = `<NFe xmlns="${NS_NFE}">${infNormal}<infNFeSupl>${t("qrCode", `<![CDATA[${qrCode}]]>`)}${t("urlChave", urlChave)}</infNFeSupl>${assinatura}</NFe>`;
+  return { xml, chave, digest: assinatura.match(/<DigestValue>([^<]+)<\/DigestValue>/)?.[1] ?? "" };
 }
 
 export function envelopeLote(nfeXml: string, idLote: string): string {

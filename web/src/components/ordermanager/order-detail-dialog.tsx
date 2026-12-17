@@ -67,6 +67,7 @@ type AcoesNfce = { podeEmitir: boolean; podeCancelar: boolean };
 
 const STATUS_NFCE_LABELS: Record<string, string> = {
   processando: "processando…",
+  contingencia: "em contingência",
   concluido: "emitida",
   rejeitado: "rejeitada",
   denegado: "denegada",
@@ -77,6 +78,7 @@ const STATUS_NFCE_LABELS: Record<string, string> = {
 /* Cor do ponto de status no botao da NFCe. */
 const STATUS_NFCE_CORES: Record<string, string> = {
   processando: "bg-amber-500",
+  contingencia: "bg-amber-500",
   concluido: "bg-emerald-500",
   rejeitado: "bg-destructive",
   denegado: "bg-destructive",
@@ -294,8 +296,8 @@ export function OrderDetailDialog({
 
   /* Nota do emissor proprio: DANFE em ESC/POS na termica (QZ Tray), igual ao relatorio de NFC-e.
      Nota de provedor externo (PlugNotas/Focus) so tem o PDF deles: abre numa aba. */
-  async function imprimirNfce() {
-    const pdfUrl = notaFiscal?.pdf_url;
+  async function imprimirNfce(url?: string) {
+    const pdfUrl = url ?? notaFiscal?.pdf_url;
     if (!pdfUrl || !pedidoId) return;
     if (!pdfUrl.startsWith("/api/nfce/danfe")) {
       window.open(pdfUrl, "_blank", "noreferrer");
@@ -361,7 +363,17 @@ export function OrderDetailDialog({
         return;
       }
       aplicarNfce(data);
-      toast.success(data.nota?.status === "concluido" ? "NFCe autorizada." : "NFCe enviada para processamento.");
+      if (data.nota?.status === "contingencia") {
+        // SEFAZ fora: a nota vale com o DANFE impresso (com o aviso de contingencia) e e transmitida depois.
+        const url = data.nota.pdf_url as string | null;
+        toast.warning("NFCe emitida em contingência: a SEFAZ não respondeu.", {
+          description: "Imprima o DANFE para o cliente. A nota é transmitida automaticamente quando a SEFAZ voltar.",
+          duration: 20_000,
+          ...(url ? { action: { label: "Imprimir DANFE", onClick: () => imprimirNfce(url) } } : {}),
+        });
+      } else {
+        toast.success(data.nota?.status === "concluido" ? "NFCe autorizada." : "NFCe enviada para processamento.");
+      }
     } finally {
       setEmitindoNfce(false);
     }
@@ -382,7 +394,8 @@ export function OrderDetailDialog({
         return;
       }
       aplicarNfce(data);
-      toast.success("Status da NFCe atualizado.");
+      if (data.nota?.status === "contingencia") toast.error("A SEFAZ ainda não respondeu. A nota segue em contingência e será enviada automaticamente.");
+      else toast.success(data.nota?.status === "concluido" ? "NFCe autorizada pela SEFAZ." : "Status da NFCe atualizado.");
     } finally {
       setAtualizandoNfce(false);
     }
@@ -824,7 +837,7 @@ export function OrderDetailDialog({
                         {notaFiscal.pdf_url && (
                           <button
                             type="button"
-                            onClick={imprimirNfce}
+                            onClick={() => imprimirNfce()}
                             disabled={imprimindoNfce}
                             className="flex h-7 cursor-pointer items-center gap-1 rounded-full bg-primary/10 px-2.5 text-xs font-normal whitespace-nowrap text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
                           >
@@ -941,19 +954,24 @@ export function OrderDetailDialog({
                     <ChevronDown size={14} className="text-muted-foreground" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" side="top" className="w-auto max-w-72 min-w-48 rounded-xl">
-                    {notaFiscal.mensagem_erro && ["rejeitado", "denegado", "erro", "processando"].includes(notaFiscal.status) && (
+                    {notaFiscal.mensagem_erro && ["rejeitado", "denegado", "erro", "processando", "contingencia"].includes(notaFiscal.status) && (
                       <>
                         <DropdownMenuGroup>
-                          <DropdownMenuLabel className={cn("font-normal whitespace-normal", notaFiscal.status !== "processando" && "text-destructive")}>
+                          <DropdownMenuLabel className={cn("font-normal whitespace-normal", notaFiscal.status !== "processando" && notaFiscal.status !== "contingencia" && "text-destructive")}>
                             {notaFiscal.mensagem_erro}
                           </DropdownMenuLabel>
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
                       </>
                     )}
-                    {notaFiscal.pdf_url && (notaFiscal.status === "concluido" || notaFiscal.status === "cancelado") && (
+                    {notaFiscal.pdf_url && (notaFiscal.status === "concluido" || notaFiscal.status === "cancelado" || notaFiscal.status === "contingencia") && (
                       <DropdownMenuItem onClick={() => window.open(notaFiscal.pdf_url!, "_blank", "noopener")}>
                         <FileText /> Ver DANFE
+                      </DropdownMenuItem>
+                    )}
+                    {notaFiscal.pdf_url && notaFiscal.status === "contingencia" && (
+                      <DropdownMenuItem onClick={() => imprimirNfce()} disabled={imprimindoNfce}>
+                        <Printer /> {imprimindoNfce ? "Imprimindo…" : "Imprimir DANFE"}
                       </DropdownMenuItem>
                     )}
                     {notaFiscal.xml_url?.startsWith("/") && notaFiscal.status === "concluido" && (
@@ -961,9 +979,10 @@ export function OrderDetailDialog({
                         <FileCode2 /> Baixar XML
                       </DropdownMenuItem>
                     )}
-                    {notaFiscal.status === "processando" && (
+                    {(notaFiscal.status === "processando" || notaFiscal.status === "contingencia") && (
                       <DropdownMenuItem onClick={atualizarStatusNfce} disabled={atualizandoNfce}>
-                        <RefreshCw /> {atualizandoNfce ? "Atualizando…" : "Atualizar status"}
+                        <RefreshCw />{" "}
+                        {notaFiscal.status === "contingencia" ? (atualizandoNfce ? "Transmitindo…" : "Transmitir agora") : atualizandoNfce ? "Atualizando…" : "Atualizar status"}
                       </DropdownMenuItem>
                     )}
                     {acoesNfce.podeCancelar && (
@@ -974,7 +993,7 @@ export function OrderDetailDialog({
                         </DropdownMenuItem>
                       </>
                     )}
-                    {!notaFiscal.mensagem_erro && notaFiscal.status !== "concluido" && notaFiscal.status !== "processando" && !(notaFiscal.pdf_url && notaFiscal.status === "cancelado") && (
+                    {!notaFiscal.mensagem_erro && notaFiscal.status !== "concluido" && notaFiscal.status !== "processando" && notaFiscal.status !== "contingencia" && !(notaFiscal.pdf_url && notaFiscal.status === "cancelado") && (
                       <DropdownMenuGroup>
                         <DropdownMenuLabel className="font-normal">Nenhuma ação disponível.</DropdownMenuLabel>
                       </DropdownMenuGroup>

@@ -1,8 +1,8 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { certificadosFiscais, clientes, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
-import { getConfigs } from "@/db/queries/config";
+import { certificadosFiscais, clientes, configuracoes, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
+import { getConfig, getConfigs } from "@/db/queries/config";
 import { itensFiscaisDoPedido } from "@/db/queries/nfceItens";
 import { aliquotasIbpt } from "@/db/queries/ibpt";
 import { timestampLoja } from "@/db/queries/tempo";
@@ -14,7 +14,9 @@ import {
   envelopeLote,
   gerarCNF,
   gerarNfce,
+  JUSTIFICATIVA_CONTINGENCIA,
   montarNfeProc,
+  nfceNormalDaContingencia,
   NS_NFE,
   xmlCancelamento,
   xmlConsultaProtocolo,
@@ -33,8 +35,9 @@ import {
  *
  * Fluxo da emissao: reserva numero (contador atomico por ambiente) -> monta e assina o
  * XML -> grava a nota como "processando" com o XML assinado -> envia SINCRONO -> grava
- * o resultado. Se a SEFAZ nao responder, a nota fica "processando" com a chave; o
- * "Atualizar status" consulta pela chave e recupera o protocolo.
+ * o resultado. Se a SEFAZ nao responder (ou estiver fora), consulta rapido pela chave e,
+ * sem autorizacao, emite em CONTINGENCIA OFF-LINE com o mesmo numero (ver a secao
+ * "contingencia" abaixo): o DANFE sai na hora e a transmissao e automatica depois.
  */
 
 type NotaFiscal = typeof notasFiscais.$inferSelect;
@@ -367,11 +370,12 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
   if (!cert.ok) return cert;
 
   const ambiente = ambienteDe(dadosFiscais);
-  const agora = new Date();
+  const csc = dadosFiscais.id_codigo_seguranca_contribuinte && dadosFiscais.codigo_seguranca_contribuinte ? { id: dadosFiscais.id_codigo_seguranca_contribuinte, codigo: dadosFiscais.codigo_seguranca_contribuinte } : null;
 
   // Retentativa de nota rejeitada/com erro: reaproveita numero e cNF (mesma chave, se
   // no mesmo mes) — a rejeicao nao consome o numero, e se a tentativa anterior na
   // verdade foi autorizada (timeout), a SEFAZ responde "duplicidade" e recuperamos.
+  const tpEmisAnterior = notaExistente?.chave?.slice(34, 35);
   const reaproveitar =
     notaExistente?.provedor === "proprio" &&
     (notaExistente.status === "rejeitado" || notaExistente.status === "erro") &&
@@ -379,72 +383,87 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
     notaExistente.chave &&
     notaExistente.serie === String(dadosFiscais.serie_nfce) &&
     notaExistente.chave.slice(20, 22) === "65" &&
-    notaExistente.chave.slice(34, 35) === "1" &&
+    (tpEmisAnterior === "1" || tpEmisAnterior === "9") &&
     (notaExistente.xml_autorizado ?? "").includes(`<tpAmb>${ambiente}</tpAmb>`);
+
+  // Contingencia rejeitada depois de transmitida: o cliente ja levou o DANFE com esta chave, entao a
+  // correcao sai de novo em contingencia, com o mesmo numero, a mesma data de emissao e de entrada.
+  const contAnterior = reaproveitar && tpEmisAnterior === "9" ? contingenciaDoXml(notaExistente!.xml_autorizado!) : null;
 
   let numero = reaproveitar ? Number(notaExistente!.numero) : await reservarNumero(lojaId, ambiente);
   let cNF = reaproveitar ? notaExistente!.chave!.slice(35, 43) : gerarCNF();
+  let dataEmissao = contAnterior?.dhEmi ?? new Date();
+  let contingencia: ContingenciaNfce | null = contAnterior ? { inicio: contAnterior.dhCont, justificativa: contAnterior.xJust } : null;
+  const emContingenciaDesde = await contingenciaDesde(lojaId);
+
+  const gerar = () =>
+    gerarNfce(
+      {
+        ambiente,
+        emitente: {
+          cnpj: cfg.loja_cnpj,
+          ie: dadosFiscais.inscricao_estadual ?? "",
+          razaoSocial: dadosFiscais.razao_social || cfg.nome_loja,
+          nomeFantasia: cfg.nome_loja,
+          crt,
+          logradouro: cfg.loja_rua,
+          numero: cfg.loja_numero,
+          complemento: cfg.loja_complemento,
+          bairro: cfg.loja_bairro,
+          codigoMunicipio: cfg.loja_codigo_ibge,
+          municipio: cfg.loja_cidade,
+          uf,
+          cep: cfg.loja_cep,
+          fone: cfg.loja_contato,
+        },
+        serie: dadosFiscais.serie_nfce,
+        numero,
+        cNF,
+        dataEmissao,
+        indPres: pedidoDados.dados.indPres,
+        destinatarioCpfCnpj: pedidoDados.dados.destinatario,
+        destinatarioNome: pedidoDados.dados.destinatarioNome,
+        destinatarioEndereco: pedidoDados.dados.destinatarioEndereco,
+        itens: pedidoDados.dados.itens,
+        desconto: pedidoDados.dados.desconto,
+        acrescimo: pedidoDados.dados.acrescimo,
+        pagamentos: pedidoDados.dados.pagamentos,
+        troco: pedidoDados.dados.troco,
+        informacoesComplementares: pedidoDados.dados.codigo ? `Pedido ${pedidoDados.dados.codigo}` : undefined,
+        fonteTributos,
+        respTec: respTecConfigurado(),
+        csc,
+        contingencia,
+      },
+      cert.cert
+    );
 
   const valoresBase = { loja_id: lojaId, pedido_id: pedidoId, id_integracao: String(pedidoId), provedor: "proprio" as const };
+  const gravar = async (patch: Partial<NotaFiscal>) => {
+    const [nota] = await db.update(notasFiscais).set({ ...patch, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
+    return nota;
+  };
 
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     let gerada;
     try {
-      gerada = gerarNfce(
-        {
-          ambiente,
-          emitente: {
-            cnpj: cfg.loja_cnpj,
-            ie: dadosFiscais.inscricao_estadual ?? "",
-            razaoSocial: dadosFiscais.razao_social || cfg.nome_loja,
-            nomeFantasia: cfg.nome_loja,
-            crt,
-            logradouro: cfg.loja_rua,
-            numero: cfg.loja_numero,
-            complemento: cfg.loja_complemento,
-            bairro: cfg.loja_bairro,
-            codigoMunicipio: cfg.loja_codigo_ibge,
-            municipio: cfg.loja_cidade,
-            uf,
-            cep: cfg.loja_cep,
-            fone: cfg.loja_contato,
-          },
-          serie: dadosFiscais.serie_nfce,
-          numero,
-          cNF,
-          dataEmissao: agora,
-          indPres: pedidoDados.dados.indPres,
-          destinatarioCpfCnpj: pedidoDados.dados.destinatario,
-          destinatarioNome: pedidoDados.dados.destinatarioNome,
-          destinatarioEndereco: pedidoDados.dados.destinatarioEndereco,
-          itens: pedidoDados.dados.itens,
-          desconto: pedidoDados.dados.desconto,
-          acrescimo: pedidoDados.dados.acrescimo,
-          pagamentos: pedidoDados.dados.pagamentos,
-          troco: pedidoDados.dados.troco,
-          informacoesComplementares: pedidoDados.dados.codigo ? `Pedido ${pedidoDados.dados.codigo}` : undefined,
-          fonteTributos,
-          respTec: respTecConfigurado(),
-          csc: dadosFiscais.id_codigo_seguranca_contribuinte && dadosFiscais.codigo_seguranca_contribuinte ? { id: dadosFiscais.id_codigo_seguranca_contribuinte, codigo: dadosFiscais.codigo_seguranca_contribuinte } : null,
-        },
-        cert.cert
-      );
+      gerada = gerar();
     } catch (e) {
       return { ok: false, erro: (e as Error).message };
     }
 
     // Grava ANTES de enviar: se a resposta se perder, a chave e o XML assinado ficam
-    // salvos pra consulta posterior.
+    // salvos pra consulta posterior. A de contingencia ja vale (com o DANFE) mesmo sem envio.
     const pendente = {
-      status: "processando" as const,
+      status: contingencia ? ("contingencia" as const) : ("processando" as const),
       numero: String(numero),
       serie: String(dadosFiscais.serie_nfce),
       chave: gerada.chave,
       protocolo: null,
-      mensagem_erro: null,
+      mensagem_erro: contingencia ? MENSAGEM_CONTINGENCIA : null,
       xml_autorizado: gerada.xml,
       xml_cancelamento: null,
-      pdf_url: null,
+      pdf_url: contingencia ? `/api/nfce/danfe?pedidoId=${pedidoId}` : null,
       xml_url: null,
       xml_cancelamento_url: null,
       atualizado_em: new Date().toISOString(),
@@ -453,21 +472,64 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
     if (existe.length > 0) await db.update(notasFiscais).set({ ...pendente, provedor: "proprio" }).where(eq(notasFiscais.pedido_id, pedidoId));
     else await db.insert(notasFiscais).values({ ...valoresBase, criado_em: await timestampLoja(lojaId), ...pendente });
 
-    const resp = await chamarSefaz(uf, ambiente, "autorizacao", envelopeLote(gerada.xml, String(Date.now()).slice(-15)), cert.cert);
+    // Com a loja em contingencia, a tentativa normal espera pouco: se a SEFAZ continua fora, o caixa nao fica travado.
+    const timeout = emContingenciaDesde || contingencia ? TIMEOUT_EM_CONTINGENCIA_MS : undefined;
+    const resp = await chamarSefaz(uf, ambiente, "autorizacao", envelopeLote(gerada.xml, idLote()), cert.cert, timeout);
+
+    if (sefazIndisponivel(resp)) {
+      // Ja e de contingencia (correcao de uma rejeitada): fica aguardando a transmissao automatica.
+      if (contingencia) return { ok: true, nota: await gravar({ status: "contingencia", mensagem_erro: MENSAGEM_CONTINGENCIA }) };
+
+      // Sem resposta: a nota normal pode ter sido autorizada — consulta rapida antes de emitir em contingencia.
+      if (!resp.ok && resp.timeout) {
+        const consulta = await chamarSefaz(uf, ambiente, "consultaProtocolo", xmlConsultaProtocolo(gerada.chave, ambiente), cert.cert, TIMEOUT_EM_CONTINGENCIA_MS);
+        if (consulta.ok && elemento(consulta.xml, "protNFe")) {
+          const nota = await gravar(comLinks(interpretarRetorno(consulta.xml, gerada.xml).patch, pedidoId));
+          if (nota.status === "rejeitado" || nota.status === "erro") return { ok: false, erro: nota.mensagem_erro ?? "Nota rejeitada pela SEFAZ." };
+          return { ok: true, nota };
+        }
+      }
+
+      // Contingencia off-line: mesmo numero, cNF e data (se a normal tiver sido autorizada, a
+      // transmissao desta volta 539 e a normal e adotada — ver adotarNormalAutorizada).
+      const inicio = emContingenciaDesde && emContingenciaDesde.getTime() <= dataEmissao.getTime() ? emContingenciaDesde : dataEmissao;
+      if (!emContingenciaDesde) await marcarContingencia(lojaId, inicio);
+      contingencia = { inicio, justificativa: JUSTIFICATIVA_CONTINGENCIA };
+      let offline;
+      try {
+        offline = gerar();
+      } catch (e) {
+        return { ok: false, erro: (e as Error).message };
+      }
+      const nota = await gravar({
+        status: "contingencia",
+        chave: offline.chave,
+        xml_autorizado: offline.xml,
+        mensagem_erro: MENSAGEM_CONTINGENCIA,
+        pdf_url: `/api/nfce/danfe?pedidoId=${pedidoId}`,
+      });
+      return { ok: true, nota };
+    }
+
     if (!resp.ok) {
-      const patch = resp.timeout
-        ? { mensagem_erro: "A SEFAZ não respondeu. Use \"Atualizar status\" em instantes para confirmar se a nota foi autorizada." }
-        : { status: "erro" as const, mensagem_erro: resp.erro };
-      const [nota] = await db.update(notasFiscais).set({ ...patch, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
-      return resp.timeout ? { ok: true, nota } : { ok: false, erro: resp.erro };
+      const nota = await gravar(contingencia ? { status: "contingencia", mensagem_erro: `${MENSAGEM_CONTINGENCIA} Última tentativa: ${resp.erro}` } : { status: "erro", mensagem_erro: resp.erro });
+      return contingencia ? { ok: true, nota } : { ok: false, erro: resp.erro };
     }
 
     const resultado = interpretarRetorno(resp.xml, gerada.xml);
 
-    // 539: numero ja usado por outra nota autorizada com chave diferente -> pega outro numero e tenta de novo.
+    // 539: numero ja usado por outra nota autorizada com chave diferente.
     if (resultado.cStat === "539" && tentativa === 0) {
+      // Contingencia: pode ser a tentativa normal deste mesmo pedido, autorizada sem resposta.
+      if (contingencia) {
+        const adotada = await adotarNormalAutorizada(pedidoId, gerada.xml, cert.cert, ambiente, uf, csc);
+        if (adotada) return { ok: true, nota: adotada };
+      }
+      // Outro numero, emitido normalmente agora (o DANFE de contingencia anterior, se houve, perde o valor).
       numero = await reservarNumero(lojaId, ambiente);
       cNF = gerarCNF();
+      dataEmissao = new Date();
+      contingencia = null;
       continue;
     }
     // 204: esta mesma chave ja foi autorizada (tentativa anterior sem resposta) -> busca o protocolo.
@@ -476,12 +538,274 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
       if (nota) return { ok: true, nota };
     }
 
-    const [nota] = await db.update(notasFiscais).set({ ...comLinks(resultado.patch, pedidoId), atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, pedidoId)).returning();
+    const patch = contingencia && resultado.patch.status === "rejeitado" ? { ...resultado.patch, mensagem_erro: mensagemRejeicaoContingencia(resultado.patch.mensagem_erro) } : resultado.patch;
+    const nota = await gravar(comLinks(patch, pedidoId));
+    // A SEFAZ respondeu: a loja saiu da contingencia (as pendentes sao transmitidas logo depois — ver a rota de emissao).
+    if (emContingenciaDesde) await marcarContingencia(lojaId, null);
     if (nota.status === "rejeitado" || nota.status === "erro") return { ok: false, erro: nota.mensagem_erro ?? "Nota rejeitada pela SEFAZ." };
     return { ok: true, nota };
   }
 
   return { ok: false, erro: "Não foi possível obter um número livre para a nota." };
+}
+
+// ---------- contingencia off-line (tpEmis 9) ----------
+/*
+ * SEFAZ sem resposta/fora do ar na emissao: a nota sai em contingencia off-line (assinada, com o DANFE
+ * "EMITIDA EM CONTINGENCIA" impresso pro cliente) e fica com status "contingencia". A transmissao e
+ * automatica (transmitirContingenciasLoja): logo depois de uma emissao normal que deu certo, pelo
+ * monitor do painel (a cada poucos minutos enquanto houver pendente) e pelo cron diario. Prazo legal
+ * pra transmitir: 24 h. Rejeitada depois do envio: corrige o cadastro e "Reemitir" refaz em
+ * contingencia com o MESMO numero (o numero nunca se perde).
+ */
+
+type ContingenciaNfce = { inicio: Date; justificativa: string };
+
+const CHAVE_CONTINGENCIA = "nfce_contingencia_desde";
+const CHAVE_ULTIMA_TRANSMISSAO = "nfce_contingencia_tentativa";
+const TIMEOUT_EM_CONTINGENCIA_MS = 6_000;
+const TIMEOUT_TRANSMISSAO_MS = 15_000;
+/** 108/109: servico de autorizacao paralisado (momentaneamente / sem previsao). */
+const STATUS_PARALISADO = new Set(["108", "109"]);
+const MENSAGEM_CONTINGENCIA = "Emitida em contingência porque a SEFAZ não respondeu. O DANFE impresso já vale para o cliente; a nota é transmitida automaticamente quando a SEFAZ voltar (prazo de 24 h).";
+
+function mensagemRejeicaoContingencia(motivo: string | null | undefined): string {
+  return `Contingência rejeitada pela SEFAZ: ${motivo ?? "sem motivo"}. Corrija e use "Reemitir NFCe" — sai com o mesmo número.`;
+}
+
+const idLote = () => String(Date.now()).slice(-15);
+
+/** SEFAZ fora: sem resposta, sem conexao, erro 5xx ou servico paralisado. Erro 4xx nao conta (e problema do envio/certificado). */
+function sefazIndisponivel(resp: Awaited<ReturnType<typeof chamarSefaz>>): boolean {
+  if (!resp.ok) return Boolean(resp.timeout) || resp.http === undefined || resp.http >= 500;
+  return !elemento(resp.xml, "protNFe") && STATUS_PARALISADO.has(tag(resp.xml, "cStat") ?? "");
+}
+
+async function salvarConfig(lojaId: number, chave: string, valor: string): Promise<void> {
+  await db.insert(configuracoes).values({ loja_id: lojaId, chave, valor }).onConflictDoUpdate({ target: [configuracoes.loja_id, configuracoes.chave], set: { valor } });
+}
+
+/** Desde quando a loja esta emitindo em contingencia (null = normal). */
+async function contingenciaDesde(lojaId: number): Promise<Date | null> {
+  const valor = await getConfig(lojaId, CHAVE_CONTINGENCIA, "");
+  const data = valor ? new Date(valor) : null;
+  return data && !Number.isNaN(data.getTime()) ? data : null;
+}
+
+async function marcarContingencia(lojaId: number, desde: Date | null): Promise<void> {
+  await salvarConfig(lojaId, CHAVE_CONTINGENCIA, desde ? desde.toISOString() : "");
+}
+
+/** dhEmi, dhCont e xJust de uma NFC-e de contingencia guardada. */
+function contingenciaDoXml(xml: string): { dhEmi: Date; dhCont: Date; xJust: string } | null {
+  const dhEmi = tag(xml, "dhEmi");
+  const dhCont = tag(xml, "dhCont");
+  if (!dhEmi || !dhCont) return null;
+  return { dhEmi: new Date(dhEmi), dhCont: new Date(dhCont), xJust: tag(xml, "xJust") ?? JUSTIFICATIVA_CONTINGENCIA };
+}
+
+function ambienteDaNota(nota: NotaFiscal, dados: DadosFiscais): Ambiente {
+  return Number(nota.xml_autorizado?.match(/<tpAmb>(\d)<\/tpAmb>/)?.[1] ?? ambienteDe(dados)) as Ambiente;
+}
+
+/**
+ * Transmissao da contingencia voltou 539 (numero ja autorizado com outra chave): se a outra e a
+ * tentativa NORMAL deste mesmo pedido (sem resposta na hora, mas autorizada), adota ela — o XML e
+ * refeito a partir do de contingencia e so e aceito se o digest bater com o digVal do protocolo.
+ */
+async function adotarNormalAutorizada(pedidoId: number, xmlContingencia: string, cert: CertificadoA1, ambiente: Ambiente, uf: string, csc: { id: string; codigo: string } | null): Promise<NotaFiscal | null> {
+  const normal = nfceNormalDaContingencia(xmlContingencia, cert, ambiente, uf, csc);
+  if (!normal) return null;
+  const resp = await chamarSefaz(uf, ambiente, "consultaProtocolo", xmlConsultaProtocolo(normal.chave, ambiente), cert);
+  if (!resp.ok) return null;
+  const prot = elemento(resp.xml, "protNFe");
+  if (!prot || !STATUS_AUTORIZADO.has(tag(prot, "cStat") ?? "") || tag(prot, "digVal") !== normal.digest) return null;
+  const r = interpretarRetorno(resp.xml, normal.xml);
+  const [nota] = await db
+    .update(notasFiscais)
+    .set({ ...comLinks(r.patch, pedidoId), chave: normal.chave, atualizado_em: new Date().toISOString() })
+    .where(eq(notasFiscais.pedido_id, pedidoId))
+    .returning();
+  return nota;
+}
+
+type ContextoLoja = { dados: DadosFiscais; cert: CertificadoA1; uf: string; csc: { id: string; codigo: string } | null };
+
+async function contextoLoja(lojaId: number): Promise<ContextoLoja | null> {
+  const [dados] = await db.select().from(dadosFiscaisLoja).where(eq(dadosFiscaisLoja.loja_id, lojaId)).limit(1);
+  const cert = await carregarCertificado(lojaId);
+  if (!dados || !cert.ok) return null;
+  const uf = (await getConfig(lojaId, "loja_estado", "")).toUpperCase();
+  const csc = dados.id_codigo_seguranca_contribuinte && dados.codigo_seguranca_contribuinte ? { id: dados.id_codigo_seguranca_contribuinte, codigo: dados.codigo_seguranca_contribuinte } : null;
+  return { dados, cert: cert.cert, uf, csc };
+}
+
+type ResultadoTransmissaoNota = "autorizada" | "rejeitada" | "pendente" | "sefaz_fora";
+
+/** Transmite UMA nota de contingencia (o XML assinado guardado) e grava o resultado. */
+async function transmitirNotaContingencia(nota: NotaFiscal, ctx: ContextoLoja): Promise<ResultadoTransmissaoNota> {
+  if (nota.status !== "contingencia" || !nota.xml_autorizado) return "pendente";
+  const ambiente = ambienteDaNota(nota, ctx.dados);
+  const gravar = async (patch: Partial<NotaFiscal>) => {
+    await db.update(notasFiscais).set({ ...patch, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, nota.pedido_id));
+  };
+
+  const resp = await chamarSefaz(ctx.uf, ambiente, "autorizacao", envelopeLote(nota.xml_autorizado, idLote()), ctx.cert, TIMEOUT_TRANSMISSAO_MS);
+  if (sefazIndisponivel(resp)) return "sefaz_fora";
+  if (!resp.ok) {
+    await gravar({ mensagem_erro: `${MENSAGEM_CONTINGENCIA} Última tentativa: ${resp.erro}` });
+    return "pendente";
+  }
+
+  const r = interpretarRetorno(resp.xml, nota.xml_autorizado);
+  if (r.cStat === "204") {
+    // Ja transmitida antes (resposta perdida): a consulta traz o protocolo.
+    const atualizada = await consultarNfceProprio(nota, ctx);
+    return atualizada?.status === "concluido" ? "autorizada" : "pendente";
+  }
+  if (r.cStat === "539") {
+    const adotada = await adotarNormalAutorizada(nota.pedido_id, nota.xml_autorizado, ctx.cert, ambiente, ctx.uf, ctx.csc);
+    if (adotada) return "autorizada";
+  }
+  if (r.patch.status === "concluido") {
+    await gravar(comLinks(r.patch, nota.pedido_id));
+    return "autorizada";
+  }
+  if (r.patch.status === "processando") {
+    await gravar({ status: "processando", mensagem_erro: "Contingência recebida pela SEFAZ, em processamento." });
+    return "pendente";
+  }
+  await gravar({ ...r.patch, mensagem_erro: mensagemRejeicaoContingencia(r.patch.mensagem_erro) });
+  return "rejeitada";
+}
+
+export type ResultadoTransmissao = { autorizadas: number; rejeitadas: number; pendentes: number; sefazFora: boolean };
+
+/**
+ * Transmite as notas de contingencia da loja (mais antigas primeiro) e reconsulta as que ficaram
+ * "processando" ha mais de 2 min. Para na primeira resposta de SEFAZ fora.
+ */
+export async function transmitirContingenciasLoja(lojaId: number, limite = 20): Promise<ResultadoTransmissao> {
+  const resultado: ResultadoTransmissao = { autorizadas: 0, rejeitadas: 0, pendentes: 0, sefazFora: false };
+  const doisMinutos = new Date(Date.now() - 120_000).toISOString();
+  const notas = await db
+    .select()
+    .from(notasFiscais)
+    .where(
+      and(
+        eq(notasFiscais.loja_id, lojaId),
+        eq(notasFiscais.provedor, "proprio"),
+        or(eq(notasFiscais.status, "contingencia"), and(eq(notasFiscais.status, "processando"), lt(notasFiscais.atualizado_em, doisMinutos)))
+      )
+    )
+    .orderBy(asc(notasFiscais.criado_em))
+    .limit(limite);
+  if (notas.length === 0) return resultado;
+
+  const ctx = await contextoLoja(lojaId);
+  if (!ctx) return { ...resultado, pendentes: notas.length };
+  await salvarConfig(lojaId, CHAVE_ULTIMA_TRANSMISSAO, new Date().toISOString());
+
+  for (const nota of notas) {
+    if (nota.status === "processando") {
+      const atualizada = await consultarNfceProprio(nota, ctx);
+      if (atualizada?.status === "concluido") resultado.autorizadas++;
+      else if (atualizada?.status === "rejeitado" || atualizada?.status === "denegado") resultado.rejeitadas++;
+      continue;
+    }
+    const r = await transmitirNotaContingencia(nota, ctx);
+    if (r === "sefaz_fora") {
+      resultado.sefazFora = true;
+      break;
+    }
+    if (r === "autorizada") resultado.autorizadas++;
+    if (r === "rejeitada") resultado.rejeitadas++;
+  }
+
+  if (!resultado.sefazFora && (await contingenciaDesde(lojaId))) await marcarContingencia(lojaId, null);
+  resultado.pendentes = await contarPendentes(lojaId);
+  return resultado;
+}
+
+async function contarPendentes(lojaId: number): Promise<number> {
+  const [linha] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(notasFiscais)
+    .where(and(eq(notasFiscais.loja_id, lojaId), eq(notasFiscais.provedor, "proprio"), eq(notasFiscais.status, "contingencia")));
+  return linha?.n ?? 0;
+}
+
+/** Cron: transmite as pendentes de todas as lojas do emissor proprio. */
+export async function transmitirContingenciasTodas(): Promise<{ lojas: number } & Omit<ResultadoTransmissao, "sefazFora">> {
+  const lojas = await db
+    .selectDistinct({ lojaId: notasFiscais.loja_id })
+    .from(notasFiscais)
+    .where(and(eq(notasFiscais.provedor, "proprio"), inArray(notasFiscais.status, ["contingencia", "processando"])));
+  const total = { lojas: lojas.length, autorizadas: 0, rejeitadas: 0, pendentes: 0 };
+  for (const { lojaId } of lojas) {
+    try {
+      const r = await transmitirContingenciasLoja(lojaId, 50);
+      total.autorizadas += r.autorizadas;
+      total.rejeitadas += r.rejeitadas;
+      total.pendentes += r.pendentes;
+    } catch (e) {
+      console.error(`[nfce-contingencia] loja ${lojaId}:`, e);
+    }
+  }
+  return total;
+}
+
+/**
+ * Monitor do painel: transmite se houver pendente e a ultima tentativa da loja foi ha mais de 90 s
+ * (varias abas abertas nao multiplicam as chamadas a SEFAZ).
+ */
+export async function sincronizarContingenciasLoja(lojaId: number): Promise<ResultadoTransmissao | null> {
+  const [pendentes, processando] = await Promise.all([
+    contarPendentes(lojaId),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(notasFiscais)
+      .where(and(eq(notasFiscais.loja_id, lojaId), eq(notasFiscais.provedor, "proprio"), eq(notasFiscais.status, "processando")))
+      .then((l) => l[0]?.n ?? 0),
+  ]);
+  if (pendentes + processando === 0) return null;
+  const ultima = new Date(await getConfig(lojaId, CHAVE_ULTIMA_TRANSMISSAO, "")).getTime();
+  if (!Number.isNaN(ultima) && Date.now() - ultima < 90_000) return { autorizadas: 0, rejeitadas: 0, pendentes, sefazFora: false };
+  return transmitirContingenciasLoja(lojaId);
+}
+
+export type ResumoContingencia = {
+  emContingenciaDesde: string | null;
+  pendentes: number;
+  /** criado_em (hora da loja) da pendente mais antiga — prazo de 24 h pra transmitir. */
+  maisAntiga: string | null;
+  rejeitadas: { pedidoId: number; pedidoCodigo: string | null; numero: string | null; mensagem: string | null }[];
+};
+
+/** Painel da tela de NFC-e: contingencia ativa, pendentes de envio e contingencias rejeitadas a corrigir. */
+export async function resumoContingencia(lojaId: number): Promise<ResumoContingencia> {
+  const [desde, pend, rejeitadas] = await Promise.all([
+    contingenciaDesde(lojaId),
+    db
+      .select({ n: sql<number>`count(*)::int`, maisAntiga: sql<string | null>`min(${notasFiscais.criado_em})::text` })
+      .from(notasFiscais)
+      .where(and(eq(notasFiscais.loja_id, lojaId), eq(notasFiscais.provedor, "proprio"), eq(notasFiscais.status, "contingencia"))),
+    db
+      .select({ pedidoId: notasFiscais.pedido_id, pedidoCodigo: pedidos.codigo, numero: notasFiscais.numero, mensagem: notasFiscais.mensagem_erro })
+      .from(notasFiscais)
+      .leftJoin(pedidos, eq(pedidos.id, notasFiscais.pedido_id))
+      .where(
+        and(
+          eq(notasFiscais.loja_id, lojaId),
+          eq(notasFiscais.provedor, "proprio"),
+          inArray(notasFiscais.status, ["rejeitado", "erro"]),
+          sql`substring(${notasFiscais.chave} from 35 for 1) = '9'`
+        )
+      )
+      .orderBy(asc(notasFiscais.criado_em))
+      .limit(30),
+  ]);
+  return { emContingenciaDesde: desde?.toISOString() ?? null, pendentes: pend[0]?.n ?? 0, maisAntiga: pend[0]?.maisAntiga ?? null, rejeitadas };
 }
 
 /** Nota autorizada ganha os links de DANFE/XML (gerados na hora a partir do XML guardado). */
@@ -527,21 +851,34 @@ function nfeDoXmlGuardado(xml: string | null): string | null {
 export async function atualizarNfceProprio(pedidoId: number): Promise<NotaFiscal | null> {
   const [nota] = await db.select().from(notasFiscais).where(eq(notasFiscais.pedido_id, pedidoId)).limit(1);
   if (!nota?.chave) return null;
+  const ctx = await contextoLoja(nota.loja_id);
+  if (!ctx) return null;
 
-  const [dados] = await db.select().from(dadosFiscaisLoja).where(eq(dadosFiscaisLoja.loja_id, nota.loja_id)).limit(1);
-  const cert = await carregarCertificado(nota.loja_id);
-  if (!dados || !cert.ok) return null;
+  // Contingencia aguardando envio: "Atualizar status" = transmitir agora.
+  if (nota.status === "contingencia") {
+    await transmitirNotaContingencia(nota, ctx);
+    const [atualizada] = await db.select().from(notasFiscais).where(eq(notasFiscais.pedido_id, pedidoId)).limit(1);
+    return atualizada ?? nota;
+  }
+  return consultarNfceProprio(nota, ctx);
+}
 
-  const cfg = await getConfigs(nota.loja_id, ["loja_estado"]);
+async function consultarNfceProprio(nota: NotaFiscal, ctx: ContextoLoja): Promise<NotaFiscal | null> {
+  if (!nota.chave) return null;
+  const pedidoId = nota.pedido_id;
   // Ambiente da NOTA (pode ter sido emitida antes de a loja trocar de ambiente).
-  const ambiente = Number(nota.xml_autorizado?.match(/<tpAmb>(\d)<\/tpAmb>/)?.[1] ?? ambienteDe(dados)) as Ambiente;
-  const resp = await chamarSefaz(cfg.loja_estado, ambiente, "consultaProtocolo", xmlConsultaProtocolo(nota.chave, ambiente), cert.cert);
+  const ambiente = ambienteDaNota(nota, ctx.dados);
+  const resp = await chamarSefaz(ctx.uf, ambiente, "consultaProtocolo", xmlConsultaProtocolo(nota.chave, ambiente), ctx.cert);
   if (!resp.ok) return null;
 
   const cStat = tag(resp.xml, "cStat") ?? "";
   let patch: Partial<NotaFiscal>;
   if (cStat === "217") {
-    patch = { status: "erro", mensagem_erro: "A SEFAZ não recebeu esta nota. Emita novamente." };
+    // Contingencia que a SEFAZ ainda nao tem: volta pra fila de transmissao (o DANFE ja foi entregue).
+    patch =
+      nota.chave.slice(34, 35) === "9"
+        ? { status: "contingencia", mensagem_erro: MENSAGEM_CONTINGENCIA, pdf_url: `/api/nfce/danfe?pedidoId=${pedidoId}` }
+        : { status: "erro", mensagem_erro: "A SEFAZ não recebeu esta nota. Emita novamente." };
   } else if (cStat === "101" || cStat === "135" || cStat === "155") {
     const procEvento = elemento(resp.xml, "procEventoNFe");
     patch = { status: "cancelado", ...(procEvento ? { xml_cancelamento: procEvento } : {}) };

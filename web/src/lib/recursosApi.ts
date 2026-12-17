@@ -23,6 +23,8 @@ const REGRAS: { prefixo: string; recursos: string[] | null }[] = [
   { prefixo: "/api/cashcontrol/resumo", recursos: ["controleCaixa", "pdv"] },
   { prefixo: "/api/clients/criar", recursos: ["clientes", "pdv", "controleFiado"] },
   { prefixo: "/api/nfce/cep", recursos: ["configuracoes", "nfce"] },
+  /* Monitor de contingencia do painel: so dispara a transmissao das notas ja emitidas (qualquer perfil da loja). */
+  { prefixo: "/api/nfce/contingencia/sincronizar", recursos: null },
   { prefixo: "/api/waitermode/garcom-", recursos: null },
   { prefixo: "/api/waitermode/mesa-conta-dispensar", recursos: null },
 

@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getSessaoAdmin } from "@/lib/session";
 import { temRecursoPlano } from "@/db/queries/assinatura";
 import { acoesNotaFiscal, emitirNfceDoPedido, getCpfCnpjNotaPedido, getNotaFiscalDaLoja, salvarCpfCnpjNotaPedido } from "@/db/queries/nfce";
 import { validarCpfCnpj } from "@/lib/cpfCnpj";
+import { transmitirContingenciasLoja } from "@/db/queries/nfceProprio";
 
 export async function GET(request: NextRequest) {
   const sessao = await getSessaoAdmin();
@@ -43,6 +44,11 @@ export async function POST(request: NextRequest) {
     // A nota pode ter sido gravada como rejeitada/erro — devolve o estado atual pra tela mostrar o motivo.
     const nota = await getNotaFiscalDaLoja(sessao.lojaId, pedidoId);
     return NextResponse.json({ ok: false, msg: resultado.erro, produtosSemFiscal: resultado.produtosSemFiscal, nota, ...(await acoesNotaFiscal(sessao.lojaId, nota)) }, { status: 400 });
+  }
+  // Emissao normal autorizada no emissor proprio = SEFAZ no ar: transmite as contingencias pendentes em segundo plano.
+  if (resultado.nota.provedor === "proprio" && resultado.nota.status === "concluido") {
+    const lojaId = sessao.lojaId;
+    after(() => transmitirContingenciasLoja(lojaId).catch((e) => console.error("[nfce-contingencia]", e)));
   }
   return NextResponse.json({ ok: true, nota: resultado.nota, ...(await acoesNotaFiscal(sessao.lojaId, resultado.nota)) });
 }

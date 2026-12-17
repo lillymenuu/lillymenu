@@ -831,6 +831,10 @@ function construirLinhasDanfe(d: DadosDanfe, cancelada: boolean, cols: number): 
     antes.push(centro(`Protocolo de autorizacao: ${d.protocolo}`));
     if (d.autorizacao) antes.push(centro(`Data de autorizacao: ${d.autorizacao}`));
   }
+  if (d.contingencia) {
+    antes.push(linha("EMITIDA EM CONTINGENCIA", { align: "center", bold: true, big: true }));
+    if (!d.protocolo) antes.push(centro("Pendente de autorizacao", true));
+  }
   antes.push(linha(""));
 
   // VII - QR Code entra aqui; VIII - informacoes adicionais

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { DadosFiscaisLoja, ProvedorNfceLoja } from "@/db/queries/nfce";
 import { cn } from "cn";
+import { ContingenciaPainel } from "@/components/nfce/contingencia-painel";
 
 const REGIMES_TRIBUTARIOS: Record<string, string> = {
   "1": "Simples Nacional",
@@ -167,6 +168,8 @@ export function NfceSettingsManager({
           {proprio ? ", direto na SEFAZ." : `, via ${nomeProvedor}.`}
         </p>
       </div>
+
+      {proprio && <ContingenciaPainel />}
 
       <StatusBanner status={status} erroMensagem={erroMensagem} ambienteProducao={ambienteProducao} nomeProvedor={nomeProvedor} proprio={proprio} />
 

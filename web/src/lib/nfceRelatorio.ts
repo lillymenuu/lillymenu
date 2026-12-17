@@ -1,6 +1,6 @@
 /* Relatorio de NFC-e (/nfcereport): rotulos, grupos de status e totais. Usado pela tela e pelo PDF. */
 
-export type StatusNfce = "processando" | "concluido" | "rejeitado" | "denegado" | "cancelado" | "erro";
+export type StatusNfce = "processando" | "contingencia" | "concluido" | "rejeitado" | "denegado" | "cancelado" | "erro";
 
 /** Tributos aproximados da nota (Lei 12.741/2012, tabela IBPT), lidos do XML autorizado do emissor proprio. */
 export type TributosNota = { total: number; federal: number; estadual: number; municipal: number };
@@ -23,7 +23,7 @@ export type NotaRelatorio = {
   homologacao: boolean;
 };
 
-export type FiltroStatus = "todas" | "autorizadas" | "canceladas" | "rejeitadas" | "erro" | "processando";
+export type FiltroStatus = "todas" | "autorizadas" | "canceladas" | "rejeitadas" | "erro" | "processando" | "contingencia";
 
 export const FILTROS_STATUS: { id: FiltroStatus; label: string; status: StatusNfce[] | null }[] = [
   { id: "todas", label: "Todas", status: null },
@@ -32,6 +32,7 @@ export const FILTROS_STATUS: { id: FiltroStatus; label: string; status: StatusNf
   { id: "rejeitadas", label: "Rejeitadas", status: ["rejeitado", "denegado"] },
   { id: "erro", label: "Com erro", status: ["erro"] },
   { id: "processando", label: "Processando", status: ["processando"] },
+  { id: "contingencia", label: "Em contingência", status: ["contingencia"] },
 ];
 
 export const STATUS_NFCE_INFO: Record<StatusNfce, { label: string; classe: string; ponto: string }> = {
@@ -41,6 +42,7 @@ export const STATUS_NFCE_INFO: Record<StatusNfce, { label: string; classe: strin
   denegado: { label: "Denegada", classe: "bg-red-50 text-red-700", ponto: "bg-red-500" },
   erro: { label: "Com erro", classe: "bg-red-50 text-red-700", ponto: "bg-red-500" },
   processando: { label: "Processando", classe: "bg-amber-50 text-amber-700", ponto: "bg-amber-500" },
+  contingencia: { label: "Em contingência", classe: "bg-amber-50 text-amber-700", ponto: "bg-amber-500" },
 };
 
 export const PAGAMENTO_LABELS: Record<string, string> = {

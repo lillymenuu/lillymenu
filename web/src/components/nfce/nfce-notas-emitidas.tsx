@@ -12,6 +12,7 @@ import { DateRangePicker } from "@/components/order-list/date-range-picker";
 import type { listarNotasFiscais } from "@/db/queries/nfce";
 import { imprimirDanfeNfce, mensagemErroQZ } from "@/lib/impressao-qz";
 import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
+import { ContingenciaPainel } from "@/components/nfce/contingencia-painel";
 
 type Dados = Awaited<ReturnType<typeof listarNotasFiscais>>;
 
@@ -33,6 +34,7 @@ const PAGAMENTO_LABELS: Record<string, string> = {
 
 const STATUS_INFO: Record<string, { label: string; bg: string; fg: string }> = {
   processando: { label: "Processando", bg: "#fef3c7", fg: "#92400e" },
+  contingencia: { label: "Contingência - aguardando envio", bg: "#fef3c7", fg: "#92400e" },
   concluido: { label: "Autorizado o uso da NFC-e", bg: "#dcfce7", fg: "#15803d" },
   rejeitado: { label: "Rejeitado", bg: "#fee2e2", fg: "#b91c1c" },
   denegado: { label: "Denegado", bg: "#fee2e2", fg: "#b91c1c" },
@@ -136,6 +138,8 @@ export function NfceNotasEmitidas({ dadosIniciais }: { dadosIniciais: Dados }) {
         <h1 className="text-lg font-semibold">Relatório de notas emitidas</h1>
         <p className="text-sm text-muted-foreground">NFC-e emitidas pela sua loja, com protocolo e chave de acesso.</p>
       </div>
+
+      <ContingenciaPainel onTransmitido={carregar} />
 
       <Card className="rounded-2xl">
         <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">

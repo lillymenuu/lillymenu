@@ -15,9 +15,10 @@ import type { CertificadoA1 } from "@/lib/nfceProprio/certificado";
 const CAS = [...rootCertificates, ICP_BRASIL_RAIZ_V10];
 const TIMEOUT_MS = 25_000;
 
-export type RespostaSoap = { ok: true; xml: string } | { ok: false; erro: string; timeout?: boolean };
+/** timeout: a SEFAZ nao respondeu a tempo; http: respondeu com erro HTTP (sem o campo = nao conectou). */
+export type RespostaSoap = { ok: true; xml: string } | { ok: false; erro: string; timeout?: boolean; http?: number };
 
-export async function chamarSefaz(uf: string, ambiente: Ambiente, servico: Servico, corpoXml: string, cert: CertificadoA1): Promise<RespostaSoap> {
+export async function chamarSefaz(uf: string, ambiente: Ambiente, servico: Servico, corpoXml: string, cert: CertificadoA1, timeoutMs = TIMEOUT_MS): Promise<RespostaSoap> {
   const ws = enderecoServico(uf, ambiente, servico);
   const envelope =
     '<?xml version="1.0" encoding="utf-8"?>' +
@@ -37,7 +38,7 @@ export async function chamarSefaz(uf: string, ambiente: Ambiente, servico: Servi
           "Content-Type": `application/soap+xml; charset=utf-8; action="${ws.namespace}/${ws.metodo}"`,
           "Content-Length": corpo.length,
         },
-        timeout: TIMEOUT_MS,
+        timeout: timeoutMs,
       },
       (res) => {
         const partes: Buffer[] = [];
@@ -46,7 +47,7 @@ export async function chamarSefaz(uf: string, ambiente: Ambiente, servico: Servi
           const xml = Buffer.concat(partes).toString("utf8");
           if ((res.statusCode ?? 0) >= 400) {
             const fault = xml.match(/<(?:\w+:)?Text[^>]*>([\s\S]*?)<\/(?:\w+:)?Text>/)?.[1];
-            resolve({ ok: false, erro: `SEFAZ respondeu HTTP ${res.statusCode}${fault ? `: ${fault}` : ""}.` });
+            resolve({ ok: false, erro: `SEFAZ respondeu HTTP ${res.statusCode}${fault ? `: ${fault}` : ""}.`, http: res.statusCode });
             return;
           }
           resolve({ ok: true, xml });

@@ -27,6 +27,8 @@ export type DadosDanfe = {
   protocolo: string | null;
   autorizacao: string | null;
   homologacao: boolean;
+  /** Emitida em contingencia off-line (tpEmis 9). Sem protocolo = ainda pendente de autorizacao. */
+  contingencia: boolean;
   informacoes: string | null;
 };
 
@@ -129,6 +131,7 @@ export function lerDanfe(xml: string): DadosDanfe {
     protocolo: t(prot, "nProt") || null,
     autorizacao: t(prot, "dhRecbto") ? dataHora(t(prot, "dhRecbto")) : null,
     homologacao: t(ide, "tpAmb") === "2",
+    contingencia: t(ide, "tpEmis") === "9",
     informacoes: partesInfCpl.filter((p) => !p.startsWith("Trib aprox")).join(" | ") || null,
   };
 }
@@ -235,6 +238,11 @@ function desenhar(doc: PDFKit.PDFDocument, d: DadosDanfe, qrPng: Buffer, cancela
   if (d.protocolo) {
     texto(`Protocolo de autorização: ${d.protocolo}`, { alinhar: "center" });
     if (d.autorizacao) texto(`Data de autorização: ${d.autorizacao}`, { alinhar: "center" });
+  }
+  if (d.contingencia) {
+    y += 2;
+    texto("EMITIDA EM CONTINGÊNCIA", { negrito: true, alinhar: "center", tam: 9 });
+    if (!d.protocolo) texto("Pendente de autorização", { negrito: true, alinhar: "center" });
   }
   y += 4;
 

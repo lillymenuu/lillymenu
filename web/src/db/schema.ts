@@ -1591,7 +1591,8 @@ export const notasFiscais = pgTable(
     serie: varchar("serie", { length: 10 }),
     chave: varchar("chave", { length: 44 }),
     protocolo: varchar("protocolo", { length: 30 }),
-    status: text("status").$type<"processando" | "concluido" | "rejeitado" | "denegado" | "cancelado" | "erro">().notNull().default("processando"),
+    /* contingencia = emitida off-line (tpEmis 9) com a SEFAZ fora, aguardando transmissao (emissor proprio). */
+    status: text("status").$type<"processando" | "contingencia" | "concluido" | "rejeitado" | "denegado" | "cancelado" | "erro">().notNull().default("processando"),
     mensagem_erro: text("mensagem_erro"),
     xml_url: varchar("xml_url", { length: 255 }),
     pdf_url: varchar("pdf_url", { length: 255 }),
