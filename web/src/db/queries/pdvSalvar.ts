@@ -56,7 +56,7 @@ function toFloat(v: unknown): number {
  * percentual enviado pelo cliente — assim o operador nao consegue burlar
  * ou inflar a taxa cobrada manipulando a requisicao.
  */
-async function taxasPagamentoPorForma(lojaId: number): Promise<Record<string, number>> {
+export async function taxasPagamentoPorForma(lojaId: number): Promise<Record<string, number>> {
   const [credAtiva, credTaxa, debAtiva, debTaxa, voucherAtiva, voucherTaxa] = await Promise.all([
     getConfig(lojaId, "pagamento_credito_taxa_ativa", "0"),
     getConfig(lojaId, "pagamento_credito_taxa", "0"),

@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { formatarCpfCnpj, validarCpfCnpj } from "@/lib/cpfCnpj";
 import { ConfirmDialog } from "./confirm-dialog";
 import { LinkMotoboyDialog } from "./link-motoboy-dialog";
+import { EditarPagamentoDialog, EditarPedidoEscolhaDialog } from "./editar-pedido-dialogs";
 import { STATUS_LABELS, TIPO_LABELS, TIPO_CORES, formatBRL, formatTempoRelativo, formatDataHora } from "./constants";
 
 const ORIGEM_LABELS: Record<string, string> = {
@@ -234,6 +235,8 @@ export function OrderDetailDialog({
   const [cancelandoNfce, setCancelandoNfce] = useState(false);
   const [imprimindoNfce, setImprimindoNfce] = useState(false);
   const [cpfCnpjNota, setCpfCnpjNota] = useState("");
+  const [editarEscolhaOpen, setEditarEscolhaOpen] = useState(false);
+  const [editarPagamentoOpen, setEditarPagamentoOpen] = useState(false);
 
   useEffect(() => {
     if (!open || !pedidoId) return;
@@ -468,10 +471,7 @@ export function OrderDetailDialog({
                   {pdvPermitido && (
                     <button
                       type="button"
-                      onClick={() => {
-                        abrirPos(pedido.id);
-                        onOpenChange(false);
-                      }}
+                      onClick={() => setEditarEscolhaOpen(true)}
                       className={cn(buttonVariants({ size: "sm", variant: "outline" }), "rounded-lg font-normal")}
                     >
                       Editar pedido
@@ -1058,6 +1058,43 @@ export function OrderDetailDialog({
             onAtualizado();
           }}
         />
+      )}
+
+      {pedido && (
+        <>
+          <EditarPedidoEscolhaDialog
+            open={editarEscolhaOpen}
+            onOpenChange={setEditarEscolhaOpen}
+            pagamentoBloqueado={
+              pedido.status === "cancelado"
+                ? "Pedido cancelado não pode ter o pagamento alterado."
+                : notaFiscal && (notaFiscal.status === "concluido" || notaFiscal.status === "processando")
+                  ? "Este pedido já tem NFC-e emitida: cancele a nota antes de trocar o pagamento."
+                  : null
+            }
+            itensPermitido={pdvPermitido}
+            onPagamento={() => {
+              setEditarEscolhaOpen(false);
+              setEditarPagamentoOpen(true);
+            }}
+            onItens={() => {
+              setEditarEscolhaOpen(false);
+              abrirPos(pedido.id);
+              onOpenChange(false);
+            }}
+          />
+          <EditarPagamentoDialog
+            open={editarPagamentoOpen}
+            onOpenChange={setEditarPagamentoOpen}
+            pedidoId={pedido.id}
+            pagamentosAtuais={pagamentos}
+            valorPagoAtual={pedido.valor_pago}
+            onSalvo={() => {
+              void carregar();
+              onAtualizado();
+            }}
+          />
+        </>
       )}
 
       <ClientePerfilDialog
