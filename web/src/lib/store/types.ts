@@ -99,6 +99,8 @@ export type StoreHorarioDia = {
   aberto: boolean;
   inicio: string;
   fim: string;
+  /** Ate 2 turnos no dia (o 1o e o mesmo de inicio/fim). Ausente em dados antigos em cache. */
+  turnos?: { inicio: string; fim: string }[];
   fechaBreve: boolean;
 };
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { lerHorariosSemana, minutos, proximaAbertura, turnoAtual, turnosDoDia, type Turno } from "@/lib/horarios";
 import { lerLinksFlyers } from "@/lib/flyerLink";
 import { createHash } from "node:crypto";
 import { and, eq, lte, gte, or, like, sql } from "drizzle-orm";
@@ -126,7 +127,7 @@ function jsonOuVazio<T extends object>(raw: string, fallback: T): T {
   }
 }
 
-export type SemanaHorarioDia = { dia: string; hoje: boolean; aberto: boolean; inicio: string; fim: string; fechaBreve: boolean };
+export type SemanaHorarioDia = { dia: string; hoje: boolean; aberto: boolean; inicio: string; fim: string; turnos: Turno[]; fechaBreve: boolean };
 export type AgendHorario = { inicio: string; fim: string };
 
 /** Cupom marcado como publico no admin: listado no carrinho pro cliente aplicar com um clique. */
@@ -432,44 +433,29 @@ export async function montarPerfilLoja(lojaId: number, opts: { mesaNumero?: numb
     }
   }
 
-  let proximoHorario = "";
-  const diasNomes: Record<number, string> = { 1: "Dom", 2: "Seg", 3: "Ter", 4: "Qua", 5: "Qui", 6: "Sex", 7: "Sab" };
-  if (!lojaAberta) {
-    const hs = jsonOuVazio<Record<string, AgendHorario>>(cfg.horarios_semana || "", {});
-    const fuso = await fusoLoja(lojaId);
-    const dataHoje = new Intl.DateTimeFormat("en-CA", { timeZone: fuso }).format(new Date());
-    const diaJsHoje = new Date(`${dataHoje}T00:00:00`).getDay();
-    const ckHoje = diaJsHoje + 1;
-    const partes = new Intl.DateTimeFormat("en-CA", { timeZone: fuso, hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
-    const horaAtual = `${partes.find((p) => p.type === "hour")?.value ?? "00"}:${partes.find((p) => p.type === "minute")?.value ?? "00"}`;
+  /* Turnos de cada dia (1=Dom...7=Sab): horario por dia da semana (ate 2 turnos, podendo passar da
+     meia-noite) ou, sem ele, o horario geral antigo nos dias de funcionamento. */
+  const horSemana = lerHorariosSemana(cfg.horarios_semana);
+  const diasFuncGeral = (cfg.dias_funcionamento || "")
+    .split(",")
+    .map((v) => parseInt(v, 10))
+    .filter((v) => Number.isFinite(v));
+  const turnosDe = (dia: number): Turno[] => {
+    if (Object.keys(horSemana).length > 0) return turnosDoDia(horSemana[String(dia)]);
+    if (!cfg.horario_abertura || !cfg.horario_fechamento) return [];
+    return diasFuncGeral.length === 0 || diasFuncGeral.includes(dia) ? turnosDoDia({ inicio: cfg.horario_abertura, fim: cfg.horario_fechamento }) : [];
+  };
+  const fusoHor = await fusoLoja(lojaId);
+  const dataHojeHor = new Intl.DateTimeFormat("en-CA", { timeZone: fusoHor }).format(new Date());
+  const ckHojeHor = new Date(`${dataHojeHor}T00:00:00`).getDay() + 1;
+  const partesHor = new Intl.DateTimeFormat("en-CA", { timeZone: fusoHor, hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
+  const horaAtualHor = `${partesHor.find((p) => p.type === "hour")?.value ?? "00"}:${partesHor.find((p) => p.type === "minute")?.value ?? "00"}`.replace(/^24/, "00");
 
-    const hdHoje = hs[ckHoje] ?? hs[String(ckHoje)];
-    if (hdHoje?.inicio && horaAtual < hdHoje.inicio) {
-      proximoHorario = `hoje às ${hdHoje.inicio}`;
-    }
-    if (!proximoHorario) {
-      for (let i = 1; i <= 7; i++) {
-        const ck = ((ckHoje - 1 + i) % 7) + 1;
-        const hd = hs[ck] ?? hs[String(ck)];
-        if (hd?.inicio) {
-          proximoHorario = `${diasNomes[ck]} às ${hd.inicio}`;
-          break;
-        }
-      }
-    }
-    if (!proximoHorario && cfg.horario_abertura) proximoHorario = `às ${cfg.horario_abertura}`;
-  }
+  /* Fechada: proxima abertura (no intervalo entre turnos, "hoje às" o 2o turno). */
+  const proximoHorario = lojaAberta ? "" : proximaAbertura(turnosDe, ckHojeHor, horaAtualHor);
 
-  /* Aberta: mesmo criterio do estaAberto (horario do dia da semana, senao o horario geral). */
-  let fechaAs = "";
-  if (lojaAberta) {
-    const hs = jsonOuVazio<Record<string, AgendHorario>>(cfg.horarios_semana || "", {});
-    const fuso = await fusoLoja(lojaId);
-    const dataHoje = new Intl.DateTimeFormat("en-CA", { timeZone: fuso }).format(new Date());
-    const ckHoje = new Date(`${dataHoje}T00:00:00`).getDay() + 1;
-    const hdHoje = hs[ckHoje] ?? hs[String(ckHoje)];
-    fechaAs = hdHoje?.fim || cfg.horario_fechamento || "";
-  }
+  /* Aberta: fim do turno em andamento (mesmo criterio do estaAberto). */
+  const fechaAs = lojaAberta ? (turnoAtual(turnosDe, ckHojeHor, horaAtualHor)?.fim ?? "") : "";
 
   const lojaContato = cfg.loja_contato || "";
   // Numero que recebe os pedidos no WhatsApp (modal "Receber pedidos"); sem ele, cai no
@@ -513,36 +499,29 @@ export async function montarPerfilLoja(lojaId: number, opts: { mesaNumero?: numb
   const taxaServicoAtiva = cfg.taxa_servico_ativa === "1";
   const taxaServicoPct = Number(cfg.taxa_servico_pct || "0");
 
-  const diasFuncInfo = (cfg.dias_funcionamento || "")
-    .split(",")
-    .map((v) => parseInt(v, 10))
-    .filter((v) => Number.isFinite(v));
   const diasNomesInfo: Record<number, string> = { 1: "Domingo", 2: "Segunda", 3: "Terça", 4: "Quarta", 5: "Quinta", 6: "Sexta", 7: "Sábado" };
-  const fusoInfo = await fusoLoja(lojaId);
-  const dataHojeInfo = new Intl.DateTimeFormat("en-CA", { timeZone: fusoInfo }).format(new Date());
-  const ckHojeInfo = new Date(`${dataHojeInfo}T00:00:00`).getDay() + 1;
-  const partesInfo = new Intl.DateTimeFormat("en-CA", { timeZone: fusoInfo, hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
-  const horaAtualMinInfo = Number(partesInfo.find((p) => p.type === "hour")?.value ?? "0") * 60 + Number(partesInfo.find((p) => p.type === "minute")?.value ?? "0");
-  const horSemanaInfo = jsonOuVazio<Record<string, AgendHorario>>(cfg.horarios_semana || "", {});
-
+  const turnoAgora = turnoAtual(turnosDe, ckHojeHor, horaAtualHor);
   const semanaHorarios: SemanaHorarioDia[] = [];
   for (let dk = 1; dk <= 7; dk++) {
-    let hd = horSemanaInfo[dk] ?? horSemanaInfo[String(dk)];
-    if (!hd && cfg.horario_abertura && cfg.horario_fechamento) {
-      if (diasFuncInfo.length === 0 || diasFuncInfo.includes(dk)) {
-        hd = { inicio: cfg.horario_abertura, fim: cfg.horario_fechamento };
-      }
-    }
-    const isHoje = dk === ckHojeInfo;
-    const aberto = Boolean(hd?.inicio && hd?.fim);
+    const turnos = turnosDe(dk);
+    const isHoje = dk === ckHojeHor;
+    const aberto = turnos.length > 0;
+    /* "Fecha em breve": falta ate 1h para acabar o turno em andamento (inclusive o que vira a meia-noite). */
     let fechaBreve = false;
-    if (isHoje && aberto && hd?.fim) {
-      const [hh, mm] = hd.fim.split(":").map(Number);
-      const fimMin = (hh || 0) * 60 + (mm || 0);
-      const diff = fimMin - horaAtualMinInfo;
+    if (isHoje && turnoAgora) {
+      let diff = minutos(turnoAgora.fim) - minutos(horaAtualHor);
+      if (diff < 0) diff += 24 * 60;
       fechaBreve = diff > 0 && diff <= 60;
     }
-    semanaHorarios.push({ dia: diasNomesInfo[dk], hoje: isHoje, aberto, inicio: aberto ? hd!.inicio : "", fim: aberto ? hd!.fim : "", fechaBreve });
+    semanaHorarios.push({
+      dia: diasNomesInfo[dk],
+      hoje: isHoje,
+      aberto,
+      inicio: turnos[0]?.inicio ?? "",
+      fim: turnos[0]?.fim ?? "",
+      turnos,
+      fechaBreve,
+    });
   }
 
   return {

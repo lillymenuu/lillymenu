@@ -1,4 +1,4 @@
-export type HorarioDia = { inicio: string; fim: string } | null;
+export type HorarioDia = { inicio: string; fim: string; turno2?: { inicio: string; fim: string } | null } | null;
 
 export type PixTipoChave = "cpf" | "cnpj" | "email" | "telefone";
 

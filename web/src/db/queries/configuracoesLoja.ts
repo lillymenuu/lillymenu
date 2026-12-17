@@ -39,7 +39,7 @@ function parseJsonObject<T extends object = Record<string, unknown>>(raw: string
   }
 }
 
-type HorarioDia = { inicio: string; fim: string };
+type HorarioDia = { inicio: string; fim: string; turno2?: { inicio: string; fim: string } | null };
 
 function normalizarAgendamentoHorarios(raw: string, fallback: Record<number, HorarioDia>): Record<number, HorarioDia> {
   const dados = parseJsonObject<Record<string, unknown>>(raw, {});
@@ -171,7 +171,7 @@ async function montarDetalheConfiguracoes(lojaId: number, adminId: number, perfi
   }
   lojaLinkSlug = lojaLinkSlug.replace(/\.php$/i, "");
 
-  const horariosSemana = parseJsonObject<Record<string, { inicio?: string; fim?: string }>>(cfg.horarios_semana || "", {});
+  const horariosSemana = parseJsonObject<Record<string, { inicio?: string; fim?: string; turno2?: { inicio?: string; fim?: string } | null }>>(cfg.horarios_semana || "", {});
   const horarioAbertura = cfg.horario_abertura || "";
   const horarioFechamento = cfg.horario_fechamento || "";
   const diasFunc = (cfg.dias_funcionamento || "")
@@ -187,6 +187,7 @@ async function montarDetalheConfiguracoes(lojaId: number, adminId: number, perfi
     const doJson = horariosSemana[diaId] ?? horariosSemana[String(diaId)];
     if (doJson && typeof doJson === "object") {
       horarioDia = { inicio: doJson.inicio ?? "", fim: doJson.fim ?? "" };
+      if (doJson.turno2?.inicio && doJson.turno2?.fim) horarioDia.turno2 = { inicio: doJson.turno2.inicio, fim: doJson.turno2.fim };
     } else if (diasFunc.includes(diaId) && horarioAbertura && horarioFechamento) {
       horarioDia = { inicio: horarioAbertura, fim: horarioFechamento };
     }

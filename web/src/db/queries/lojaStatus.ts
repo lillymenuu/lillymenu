@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { pausasProgramadas, configuracoes } from "@/db/schema";
 import { getConfigs } from "@/db/queries/config";
 import { fusoLoja } from "@/db/queries/tempo";
+import { lerHorariosSemana, turnoAtual, turnosDoDia } from "@/lib/horarios";
 
 /* Equivalente de admin/api/v1/loja_status.php (abre/fecha a loja manualmente). */
 export async function definirLojaAberta(lojaId: number, aberta: boolean): Promise<void> {
@@ -57,28 +58,19 @@ export async function estaAberto(lojaId: number): Promise<boolean> {
   const diaJs = new Date(`${dataHoje}T00:00:00`).getDay(); // 0=Dom
   const configDia = diaJs + 1; // 1=Dom...7=Sab
 
-  if (cfg.horarios_semana) {
-    try {
-      const horarios = JSON.parse(cfg.horarios_semana) as Record<string, { inicio?: string; fim?: string } | undefined>;
-      const horarioDia = horarios[String(configDia)];
-      if (horarioDia !== undefined) {
-        if (!horarioDia?.inicio || !horarioDia?.fim) return false; // dia fechado
-        return hora >= horarioDia.inicio && hora <= horarioDia.fim;
-      }
-    } catch {
-      /* JSON invalido: cai no fallback abaixo */
-    }
+  /* Horario por dia da semana (ate 2 turnos, turno pode passar da meia-noite). Um dia fora do JSON
+     fica fechado, mas o turno da madrugada do dia anterior ainda vale. */
+  const horarios = lerHorariosSemana(cfg.horarios_semana);
+  if (Object.keys(horarios).length > 0) {
+    return turnoAtual((dia) => turnosDoDia(horarios[String(dia)]), configDia, hora) !== null;
   }
 
+  /* Formato antigo: um horario geral para os dias de funcionamento. */
   if (!cfg.horario_abertura || !cfg.horario_fechamento) return true; // sem horario -> assume aberto
-
-  if (cfg.dias_funcionamento) {
-    const diasArr = cfg.dias_funcionamento
-      .split(",")
-      .map((d) => parseInt(d, 10))
-      .filter((d) => !Number.isNaN(d));
-    if (diasArr.length > 0 && !diasArr.includes(configDia)) return false;
-  }
-
-  return hora >= cfg.horario_abertura && hora <= cfg.horario_fechamento;
+  const diasArr = (cfg.dias_funcionamento || "")
+    .split(",")
+    .map((d) => parseInt(d, 10))
+    .filter((d) => !Number.isNaN(d));
+  const geral = { inicio: cfg.horario_abertura, fim: cfg.horario_fechamento };
+  return turnoAtual((dia) => (diasArr.length === 0 || diasArr.includes(dia) ? turnosDoDia(geral) : []), configDia, hora) !== null;
 }

@@ -156,9 +156,11 @@ export function StoreInfoDialog({
                   </div>
                   {d.aberto ? (
                     <div className="flex flex-col items-end gap-0.5">
-                      <span className="text-[.84rem] font-semibold text-emerald-600">
-                        {d.inicio} – {d.fim}
-                      </span>
+                      {(d.turnos?.length ? d.turnos : [{ inicio: d.inicio, fim: d.fim }]).map((t, ti) => (
+                        <span key={ti} className="text-[.84rem] font-semibold text-emerald-600">
+                          {t.inicio} – {t.fim}
+                        </span>
+                      ))}
                       {d.fechaBreve && (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[.62rem] font-bold whitespace-nowrap text-amber-800">
                           Fecha em breve
