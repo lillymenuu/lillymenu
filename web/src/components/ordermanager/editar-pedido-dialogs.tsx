@@ -8,6 +8,7 @@ import {
   ClipboardList,
   CreditCard,
   Loader2,
+  MapPin,
   MessageCircle,
   Smartphone,
   Ticket,
@@ -24,6 +25,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/produtos/money-input";
 import { PosTrocoDialog } from "@/components/pos/pos-troco-dialog";
+import { Input } from "@/components/ui/input";
+import { buscarEnderecoPorCep } from "@/lib/cep";
+import {
+  erroEnderecoCampos,
+  parseEnderecoPedido,
+  type EnderecoCampos,
+} from "@/lib/endereco-pedido";
 import { formatBRL } from "./constants";
 import { cn } from "cn";
 
@@ -67,6 +75,7 @@ export function EditarPedidoEscolhaDialog({
   onOpenChange,
   onPagamento,
   onItens,
+  onEndereco,
   pagamentoBloqueado,
   itensPermitido,
 }: {
@@ -74,6 +83,8 @@ export function EditarPedidoEscolhaDialog({
   onOpenChange: (v: boolean) => void;
   onPagamento: () => void;
   onItens: () => void;
+  /** So em pedido de entrega; sem ela a opcao "Endereço de entrega" nao aparece. */
+  onEndereco?: () => void;
   /** Motivo para nao deixar trocar o pagamento (ex.: NFC-e ja emitida); null = liberado. */
   pagamentoBloqueado: string | null;
   itensPermitido: boolean;
@@ -95,6 +106,14 @@ export function EditarPedidoEscolhaDialog({
             onClick={onPagamento}
             desabilitado={Boolean(pagamentoBloqueado)}
           />
+          {onEndereco && (
+            <Opcao
+              icon={MapPin}
+              titulo="Endereço de entrega"
+              descricao="Corrige o endereço. A taxa de entrega não muda."
+              onClick={onEndereco}
+            />
+          )}
           <Opcao
             icon={ClipboardList}
             titulo="Itens do pedido"
@@ -400,6 +419,187 @@ function EditarPagamentoCorpo({
         quantiaACobrar={valorLinha}
         onConfirmar={confirmarTroco}
       />
+    </div>
+  );
+}
+
+/* ---------- 3) Editar endereco de entrega ---------- */
+
+function Campo({
+  label,
+  obrigatorio,
+  className,
+  children,
+}: {
+  label: string;
+  obrigatorio?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={cn("flex flex-col gap-1.5", className)}>
+      <span className="text-sm font-medium">
+        {label}
+        {obrigatorio && <span className="text-destructive">*</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+const CLASSE_INPUT = "h-10 rounded-full border-0 bg-muted/60 px-4 text-sm";
+
+type EditarEnderecoProps = {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  pedidoId: number;
+  enderecoAtual: string | null;
+  onSalvo: () => void;
+};
+
+export function EditarEnderecoDialog(props: EditarEnderecoProps) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="max-w-md gap-4 rounded-3xl sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Editar endereço de entrega</DialogTitle>
+        </DialogHeader>
+        {/* Corpo montado so com o modal aberto: cada abertura comeca do endereco atual do pedido. */}
+        {props.open && <EditarEnderecoCorpo {...props} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditarEnderecoCorpo({
+  onOpenChange,
+  pedidoId,
+  enderecoAtual,
+  onSalvo,
+}: EditarEnderecoProps) {
+  const [e, setE] = useState<EnderecoCampos>(() =>
+    parseEnderecoPedido(enderecoAtual),
+  );
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const erro = erroEnderecoCampos(e);
+
+  const set = (patch: Partial<EnderecoCampos>) =>
+    setE((atual) => ({ ...atual, ...patch }));
+
+  /* CEP completo: preenche rua, bairro, cidade e UF (o numero e o complemento ficam). */
+  async function mudarCep(valor: string) {
+    const digitos = valor.replace(/\D/g, "").slice(0, 8);
+    set({ cep: digitos });
+    if (digitos.length !== 8) return;
+    setBuscandoCep(true);
+    try {
+      const r = await buscarEnderecoPorCep(digitos);
+      if (!r) {
+        toast.error("CEP não encontrado.");
+        return;
+      }
+      setE((atual) => ({
+        ...atual,
+        rua: r.rua || atual.rua,
+        bairro: r.bairro || atual.bairro,
+        cidade: r.cidade || atual.cidade,
+        uf: r.estado || atual.uf,
+      }));
+    } catch {
+      toast.error("Não foi possível consultar o CEP.");
+    } finally {
+      setBuscandoCep(false);
+    }
+  }
+
+  async function salvar() {
+    if (erro) {
+      toast.error(erro);
+      return;
+    }
+    setSalvando(true);
+    try {
+      const res = await fetch("/api/ordermanager/endereco", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: pedidoId, endereco: e }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        toast.error(data.msg ?? "Erro ao salvar o endereço.");
+        return;
+      }
+      toast.success("Endereço atualizado.");
+      onOpenChange(false);
+      onSalvo();
+    } catch {
+      toast.error("Falha de conexão ao salvar o endereço.");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="rounded-2xl border px-4 py-3 text-sm text-muted-foreground">
+        A taxa de entrega e o total do pedido não mudam.
+      </p>
+
+      <Campo label="CEP">
+        <div className="relative">
+          <Input
+            inputMode="numeric"
+            placeholder="00000000"
+            value={e.cep}
+            onChange={(ev) => void mudarCep(ev.target.value)}
+            className={CLASSE_INPUT}
+          />
+          {buscandoCep && (
+            <Loader2 className="absolute top-1/2 right-4 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          )}
+        </div>
+      </Campo>
+
+      <div className="grid grid-cols-[1fr_6.5rem] gap-2">
+        <Campo label="Rua/Avenida" obrigatorio>
+          <Input value={e.rua} onChange={(ev) => set({ rua: ev.target.value })} className={CLASSE_INPUT} />
+        </Campo>
+        <Campo label="Número" obrigatorio>
+          <Input value={e.numero} onChange={(ev) => set({ numero: ev.target.value })} className={CLASSE_INPUT} />
+        </Campo>
+      </div>
+
+      <Campo label="Bairro" obrigatorio>
+        <Input value={e.bairro} onChange={(ev) => set({ bairro: ev.target.value })} className={CLASSE_INPUT} />
+      </Campo>
+
+      <div className="grid grid-cols-[1fr_4.5rem] gap-2">
+        <Campo label="Cidade" obrigatorio>
+          <Input value={e.cidade} onChange={(ev) => set({ cidade: ev.target.value })} className={CLASSE_INPUT} />
+        </Campo>
+        <Campo label="UF" obrigatorio>
+          <Input
+            value={e.uf}
+            maxLength={2}
+            onChange={(ev) => set({ uf: ev.target.value.replace(/[^A-Za-z]/g, "").toUpperCase() })}
+            className={CLASSE_INPUT}
+          />
+        </Campo>
+      </div>
+
+      <Campo label="Complemento">
+        <Input value={e.complemento} onChange={(ev) => set({ complemento: ev.target.value })} className={CLASSE_INPUT} />
+      </Campo>
+
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="outline" className="cursor-pointer rounded-full" onClick={() => onOpenChange(false)}>
+          Cancelar
+        </Button>
+        <Button className="cursor-pointer rounded-full" onClick={salvar} disabled={salvando || Boolean(erro)}>
+          {salvando ? "Salvando..." : "Salvar endereço"}
+        </Button>
+      </div>
     </div>
   );
 }

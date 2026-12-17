@@ -39,7 +39,7 @@ import { Input } from "@/components/ui/input";
 import { formatarCpfCnpj, validarCpfCnpj } from "@/lib/cpfCnpj";
 import { ConfirmDialog } from "./confirm-dialog";
 import { LinkMotoboyDialog } from "./link-motoboy-dialog";
-import { EditarPagamentoDialog, EditarPedidoEscolhaDialog } from "./editar-pedido-dialogs";
+import { EditarEnderecoDialog, EditarPagamentoDialog, EditarPedidoEscolhaDialog } from "./editar-pedido-dialogs";
 import { STATUS_LABELS, TIPO_LABELS, TIPO_CORES, formatBRL, formatTempoRelativo, formatDataHora } from "./constants";
 
 const ORIGEM_LABELS: Record<string, string> = {
@@ -237,6 +237,7 @@ export function OrderDetailDialog({
   const [cpfCnpjNota, setCpfCnpjNota] = useState("");
   const [editarEscolhaOpen, setEditarEscolhaOpen] = useState(false);
   const [editarPagamentoOpen, setEditarPagamentoOpen] = useState(false);
+  const [editarEnderecoOpen, setEditarEnderecoOpen] = useState(false);
 
   useEffect(() => {
     if (!open || !pedidoId) return;
@@ -1077,10 +1078,28 @@ export function OrderDetailDialog({
               setEditarEscolhaOpen(false);
               setEditarPagamentoOpen(true);
             }}
+            onEndereco={
+              pedido.tipo === "entrega" && pedido.status !== "cancelado"
+                ? () => {
+                    setEditarEscolhaOpen(false);
+                    setEditarEnderecoOpen(true);
+                  }
+                : undefined
+            }
             onItens={() => {
               setEditarEscolhaOpen(false);
               abrirPos(pedido.id);
               onOpenChange(false);
+            }}
+          />
+          <EditarEnderecoDialog
+            open={editarEnderecoOpen}
+            onOpenChange={setEditarEnderecoOpen}
+            pedidoId={pedido.id}
+            enderecoAtual={pedido.endereco_entrega}
+            onSalvo={() => {
+              void carregar();
+              onAtualizado();
             }}
           />
           <EditarPagamentoDialog
