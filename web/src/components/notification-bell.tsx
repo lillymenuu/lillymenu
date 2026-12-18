@@ -195,9 +195,11 @@ export function NotificationBell({
     setPos({ top: rect.bottom + spacing, left });
   }, []);
 
+  /* A posicao e calculada no clique (antes de abrir), nao num efeito depois de abrir: assim o painel
+     ja nasce no lugar certo, sem o quadro em que aparecia na posicao antiga e pulava. Aqui so acompanha
+     o resize. */
   useEffect(() => {
     if (!open) return;
-    posicionarDropdown();
     window.addEventListener("resize", posicionarDropdown);
     return () => window.removeEventListener("resize", posicionarDropdown);
   }, [open, posicionarDropdown]);
@@ -401,7 +403,7 @@ export function NotificationBell({
   const panel = open && mounted && (
     <div
       ref={panelRef}
-      className="fixed z-50 w-80 overflow-hidden rounded-3xl border bg-popover text-popover-foreground shadow-2xl"
+      className="fixed z-50 w-80 origin-top-left overflow-hidden rounded-3xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in zoom-in-95 slide-in-from-top-1 duration-150 ease-out motion-reduce:animate-none"
       style={{ top: pos.top, left: pos.left }}
     >
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -527,6 +529,7 @@ export function NotificationBell({
         ref={buttonRef}
         onClick={(e) => {
           e.stopPropagation();
+          if (!open) posicionarDropdown();
           setOpen((v) => !v);
         }}
         className={cn(
