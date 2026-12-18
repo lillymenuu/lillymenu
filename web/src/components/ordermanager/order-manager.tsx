@@ -67,7 +67,11 @@ export function OrderManager({
   const [alertaMotoboy, setAlertaMotoboy] = useState<Pedido | null>(null);
   const [vincularManual, setVincularManual] = useState<Pedido | null>(null);
 
-  const pausadoRef = useRef(false);
+  /* Pausa o polling durante o arraste. Guarda QUANDO pausou (0 = livre): soltar o card em outra coluna
+     recria o card la e o onDragEnd do card antigo nunca dispara, entao a pausa ficava presa e a tela
+     parava de receber pedidos novos (loja/PDV) ate um F5. Por isso o onDrop tambem solta a pausa e,
+     de seguranca, uma pausa com mais de 30 s e ignorada. */
+  const pausadoDesdeRef = useRef(0);
   const arrastandoIdRef = useRef<number | null>(null);
   const ultimoSnapshotRef = useRef(snapshot(pedidosIniciais));
 
@@ -82,7 +86,8 @@ export function OrderManager({
   const filaPorPedidoRef = useRef(new Map<number, Promise<void>>());
 
   const carregarPedidos = useCallback(async () => {
-    if (pausadoRef.current) return;
+    if (pausadoDesdeRef.current && Date.now() - pausadoDesdeRef.current < 30_000) return;
+    pausadoDesdeRef.current = 0;
     const geracaoInicio = geracaoRef.current;
     try {
       const res = await fetch("/api/ordermanager/pedidos", { cache: "no-store" });
@@ -213,17 +218,19 @@ export function OrderManager({
   function onDragStart(e: React.DragEvent, id: number) {
     e.dataTransfer.setData("text/plain", String(id));
     arrastandoIdRef.current = id;
-    pausadoRef.current = true;
+    pausadoDesdeRef.current = Date.now();
   }
 
   function onDragEnd() {
     arrastandoIdRef.current = null;
-    pausadoRef.current = false;
+    pausadoDesdeRef.current = 0;
     setDragOverStatus(null);
   }
 
   function onDrop(e: React.DragEvent, status: string) {
     e.preventDefault();
+    arrastandoIdRef.current = null;
+    pausadoDesdeRef.current = 0;
     setDragOverStatus(null);
     const idStr = e.dataTransfer.getData("text/plain");
     const id = Number(idStr);
