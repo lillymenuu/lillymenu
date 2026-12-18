@@ -1,4 +1,4 @@
 {
   "regions": ["gru1"],
-  "crons": [{ "path": "/api/cron/nfce-contingencia", "schedule": "0 9 * * *" }]
+  "crons": [{ "path": "/api/cron/nfce-contingencia", "schedule": "*/30 0-2,9,11-23 * * *" }]
 }

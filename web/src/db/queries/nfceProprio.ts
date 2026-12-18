@@ -557,7 +557,7 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
  * SEFAZ sem resposta/fora do ar na emissao: a nota sai em contingencia off-line (assinada, com o DANFE
  * "EMITIDA EM CONTINGENCIA" impresso pro cliente) e fica com status "contingencia". A transmissao e
  * automatica (transmitirContingenciasLoja): logo depois de uma emissao normal que deu certo, pelo
- * monitor do painel (a cada poucos minutos enquanto houver pendente) e pelo cron diario. Prazo legal
+ * monitor do painel (a cada poucos minutos enquanto houver pendente) e pelo cron (a cada 30 min das 8h a meia-noite e as 6h/6h30 de Brasilia). Prazo legal
  * pra transmitir: 24 h. Rejeitada depois do envio: corrige o cadastro e "Reemitir" refaz em
  * contingencia com o MESMO numero (o numero nunca se perde).
  */
