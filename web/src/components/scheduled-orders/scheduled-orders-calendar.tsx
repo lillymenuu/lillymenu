@@ -240,7 +240,7 @@ export function ScheduledOrdersCalendar({
   const pedidosDoDiaModal = diaModal ? (pedidosPorDia.get(diaModal) ?? []).filter((p) => p.status !== "cancelado") : [];
 
   const proximosPedidos = useMemo(
-    () => [...pedidos].filter((p) => !!p.agendamento).sort((a, b) => (a.agendamento ?? "").localeCompare(b.agendamento ?? "")),
+    () => [...pedidos].filter((p) => !!p.agendamento && p.status !== "cancelado").sort((a, b) => (a.agendamento ?? "").localeCompare(b.agendamento ?? "")),
     [pedidos]
   );
 
