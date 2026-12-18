@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { certificadosFiscais, clientes, configuracoes, dadosFiscaisLoja, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
+import { certificadosFiscais, clientes, configuracoes, dadosFiscaisLoja, nfceInutilizacoes, notasFiscais, pedidoPagamentos, pedidos } from "@/db/schema";
 import { getConfig, getConfigs } from "@/db/queries/config";
 import { itensFiscaisDoPedido } from "@/db/queries/nfceItens";
 import { aliquotasIbpt } from "@/db/queries/ibpt";
@@ -11,15 +11,18 @@ import { lerCertificadoA1, type CertificadoA1 } from "@/lib/nfceProprio/certific
 import { chamarSefaz, elemento, tag } from "@/lib/nfceProprio/soap";
 import { configUf, UFS_SUPORTADAS, type Ambiente } from "@/lib/nfceProprio/webservices";
 import {
+  dataHoraSefaz,
   envelopeLote,
   gerarCNF,
   gerarNfce,
   JUSTIFICATIVA_CONTINGENCIA,
   montarNfeProc,
+  montarProcInut,
   nfceNormalDaContingencia,
   NS_NFE,
   xmlCancelamento,
   xmlConsultaProtocolo,
+  xmlInutilizacao,
   xmlStatusServico,
   type EnderecoDestinatario,
   type ItemNfce,
@@ -942,4 +945,183 @@ export async function cancelarNfceProprio(nota: NotaFiscal, justificativa: strin
   const procEvento = `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe xmlns="${NS_NFE}" versao="1.00">${evento}${retNormalizado}</procEventoNFe>`;
   await db.update(notasFiscais).set({ status: "cancelado", xml_cancelamento: procEvento, xml_cancelamento_url: `/api/nfce/xml?pedidoId=${nota.pedido_id}&tipo=cancelamento`, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, nota.pedido_id));
   return { ok: true };
+}
+
+// ---------- inutilizacao de numeracao ----------
+/*
+ * Numero reservado que nunca vai ter nota autorizada (pulado por falha, rejeitada abandonada,
+ * contingencia trocada por outro numero) precisa ser inutilizado na SEFAZ. A tela de NFC-e lista
+ * as lacunas da serie/ambiente atuais (do numero inicial ate o ultimo reservado) e envia o pedido.
+ * Numero com nota autorizada, cancelada, denegada, em contingencia ou processando nunca entra.
+ */
+
+const STATUS_NUMERO_USADO = new Set<string>(["concluido", "cancelado", "denegado", "contingencia", "processando"]);
+const MAX_FAIXA_INUTILIZAR = 10_000;
+/** Lacunas olhadas no maximo nos ultimos N numeros reservados (a lista fica leve). */
+const JANELA_LACUNAS = 20_000;
+
+export type FaixaNumeracao = { inicial: number; final: number };
+export type NumeroRejeitado = { numero: number; pedidoId: number; pedidoCodigo: string | null; pedidoCancelado: boolean; mensagem: string | null };
+export type InutilizacaoFeita = { id: number; serie: number; inicial: number; final: number; justificativa: string; protocolo: string; criadoEm: string };
+export type ResumoInutilizacao = {
+  ambiente: Ambiente;
+  serie: number;
+  /** Numeros sem nota nenhuma, agrupados em faixas. */
+  semNota: FaixaNumeracao[];
+  /** Notas rejeitadas/com erro ainda com numero (podem ser reemitidas ou inutilizadas). */
+  rejeitadas: NumeroRejeitado[];
+  historico: InutilizacaoFeita[];
+};
+
+function faixas(numeros: number[]): FaixaNumeracao[] {
+  const out: FaixaNumeracao[] = [];
+  for (const n of numeros) {
+    const ultima = out[out.length - 1];
+    if (ultima && ultima.final === n - 1) ultima.final = n;
+    else out.push({ inicial: n, final: n });
+  }
+  return out;
+}
+
+async function notasDaSerie(lojaId: number, ambiente: Ambiente, serie: number, ate?: { inicial: number; final: number }) {
+  const linhas = await db
+    .select({ numero: notasFiscais.numero, status: notasFiscais.status, pedidoId: notasFiscais.pedido_id, pedidoCodigo: pedidos.codigo, pedidoStatus: pedidos.status, mensagem: notasFiscais.mensagem_erro })
+    .from(notasFiscais)
+    .leftJoin(pedidos, eq(pedidos.id, notasFiscais.pedido_id))
+    .where(
+      and(
+        eq(notasFiscais.loja_id, lojaId),
+        eq(notasFiscais.provedor, "proprio"),
+        eq(notasFiscais.serie, String(serie)),
+        sql`${notasFiscais.numero} is not null`,
+        sql`${notasFiscais.xml_autorizado} like ${`%<tpAmb>${ambiente}</tpAmb>%`}`,
+        ...(ate ? [sql`${notasFiscais.numero}::int between ${ate.inicial} and ${ate.final}`] : [])
+      )
+    );
+  return linhas.map((l) => ({ ...l, numero: Number(l.numero) })).filter((l) => Number.isInteger(l.numero) && l.numero > 0);
+}
+
+async function inutilizacoesDaSerie(lojaId: number, ambiente: Ambiente, serie: number) {
+  return db
+    .select()
+    .from(nfceInutilizacoes)
+    .where(and(eq(nfceInutilizacoes.loja_id, lojaId), eq(nfceInutilizacoes.ambiente, ambiente), eq(nfceInutilizacoes.serie, serie)))
+    .orderBy(desc(nfceInutilizacoes.criado_em));
+}
+
+export async function resumoInutilizacao(lojaId: number): Promise<ResumoInutilizacao | null> {
+  const [dados] = await db.select().from(dadosFiscaisLoja).where(eq(dadosFiscaisLoja.loja_id, lojaId)).limit(1);
+  if (!dados) return null;
+  const ambiente = ambienteDe(dados);
+  const serie = dados.serie_nfce;
+  const proximo = proximoNumeroAtual(dados);
+  const inicio = Math.max(dados.numero_inicial_nfce, proximo - JANELA_LACUNAS);
+
+  const [notas, inutilizadas] = await Promise.all([notasDaSerie(lojaId, ambiente, serie), inutilizacoesDaSerie(lojaId, ambiente, serie)]);
+  const porNumero = new Map(notas.map((n) => [n.numero, n]));
+  const inutilizado = (n: number) => inutilizadas.some((i) => n >= i.numero_inicial && n <= i.numero_final);
+
+  const semNota: number[] = [];
+  const rejeitadas: NumeroRejeitado[] = [];
+  for (let n = inicio; n < proximo; n++) {
+    if (inutilizado(n)) continue;
+    const nota = porNumero.get(n);
+    if (!nota) semNota.push(n);
+    else if (!STATUS_NUMERO_USADO.has(nota.status)) {
+      rejeitadas.push({ numero: n, pedidoId: nota.pedidoId, pedidoCodigo: nota.pedidoCodigo ?? null, pedidoCancelado: nota.pedidoStatus === "cancelado", mensagem: nota.mensagem });
+    }
+  }
+
+  return {
+    ambiente,
+    serie,
+    semNota: faixas(semNota),
+    rejeitadas,
+    historico: inutilizadas.slice(0, 50).map((i) => ({ id: i.id, serie: i.serie, inicial: i.numero_inicial, final: i.numero_final, justificativa: i.justificativa, protocolo: i.protocolo, criadoEm: i.criado_em })),
+  };
+}
+
+/** Pede a inutilizacao da faixa na SEFAZ (serie e ambiente atuais da loja) e guarda o procInutNFe. */
+export async function inutilizarNumeracao(lojaId: number, p: { inicial: number; final: number; justificativa: string }): Promise<Resultado<{ protocolo: string }>> {
+  const just = p.justificativa.trim().replace(/\s+/g, " ");
+  if (!Number.isInteger(p.inicial) || !Number.isInteger(p.final) || p.inicial < 1 || p.final > 999_999_999) return { ok: false, erro: "Informe números válidos." };
+  if (p.final < p.inicial) return { ok: false, erro: "O número final não pode ser menor que o inicial." };
+  if (p.final - p.inicial + 1 > MAX_FAIXA_INUTILIZAR) return { ok: false, erro: `Inutilize no máximo ${MAX_FAIXA_INUTILIZAR.toLocaleString("pt-BR")} números por vez.` };
+  if (just.length < 15 || just.length > 255) return { ok: false, erro: "A justificativa precisa ter entre 15 e 255 caracteres." };
+
+  const ctx = await contextoLoja(lojaId);
+  if (!ctx) return { ok: false, erro: "Cadastro fiscal ou certificado da loja não encontrado." };
+  const ambiente = ambienteDe(ctx.dados);
+  const serie = ctx.dados.serie_nfce;
+  if (ctx.simularFora && ambiente === 2) return { ok: false, erro: "SEFAZ fora do ar (simulação de teste ligada). Desligue o teste para inutilizar." };
+
+  // Nenhum numero da faixa pode ter nota que vale (ou que ainda vai valer).
+  const faixa = { inicial: p.inicial, final: p.final };
+  const notas = await notasDaSerie(lojaId, ambiente, serie, faixa);
+  const usados = notas.filter((n) => STATUS_NUMERO_USADO.has(n.status)).map((n) => n.numero);
+  if (usados.length > 0) {
+    return { ok: false, erro: `A faixa tem número com nota emitida, em contingência ou em processamento: ${usados.slice(0, 10).join(", ")}${usados.length > 10 ? "…" : ""}.` };
+  }
+  const jaFeitas = (await inutilizacoesDaSerie(lojaId, ambiente, serie)).filter((i) => i.numero_inicial <= p.final && i.numero_final >= p.inicial);
+  if (jaFeitas.length > 0) return { ok: false, erro: `Parte da faixa já foi inutilizada (${jaFeitas[0].numero_inicial} a ${jaFeitas[0].numero_final}).` };
+
+  const cnpj = (await getConfig(lojaId, "loja_cnpj", "")).replace(/\D/g, "");
+  const agora = new Date();
+  const ano = Number(dataHoraSefaz(agora, configUf(ctx.uf).offset).slice(0, 4));
+  let envio: string;
+  try {
+    envio = xmlInutilizacao({ cnpj, ambiente, uf: ctx.uf, ano, serie, inicial: p.inicial, final: p.final, justificativa: just }, ctx.cert);
+  } catch (e) {
+    return { ok: false, erro: (e as Error).message };
+  }
+
+  const resp = await chamarSefaz(ctx.uf, ambiente, "inutilizacao", envio, ctx.cert);
+  if (!resp.ok) return { ok: false, erro: resp.timeout ? "A SEFAZ não respondeu. Tente de novo em instantes." : resp.erro };
+  const ret = elemento(resp.xml, "retInutNFe");
+  const inf = ret ? elemento(ret, "infInut") : null;
+  const cStat = (inf && tag(inf, "cStat")) ?? tag(resp.xml, "cStat") ?? "";
+  const xMotivo = (inf && tag(inf, "xMotivo")) ?? tag(resp.xml, "xMotivo") ?? "Resposta inesperada da SEFAZ.";
+  const protocolo = inf ? tag(inf, "nProt") : null;
+  if (cStat !== "102" || !ret || !protocolo) return { ok: false, erro: `${cStat} - ${xMotivo}` };
+
+  const retNormalizado = ret.replace(/^<retInutNFe(?![^>]*xmlns)/, `<retInutNFe xmlns="${NS_NFE}"`);
+  await db.insert(nfceInutilizacoes).values({
+    loja_id: lojaId,
+    ambiente,
+    serie,
+    numero_inicial: p.inicial,
+    numero_final: p.final,
+    justificativa: just,
+    protocolo,
+    xml: montarProcInut(envio, retNormalizado),
+    criado_em: await timestampLoja(lojaId),
+  });
+
+  // Notas rejeitadas da faixa perdem o numero: "Reemitir" passa a usar um numero novo.
+  for (const n of notas) {
+    await db
+      .update(notasFiscais)
+      .set({ numero: null, chave: null, mensagem_erro: `Número ${n.numero} inutilizado na SEFAZ. ${n.mensagem ?? ""}`.trim(), atualizado_em: new Date().toISOString() })
+      .where(eq(notasFiscais.pedido_id, n.pedidoId));
+  }
+
+  // Faixa a frente do contador: pula, pra nunca reservar numero inutilizado.
+  const coluna = ambiente === 1 ? dadosFiscaisLoja.proximo_numero_nfce_producao : dadosFiscaisLoja.proximo_numero_nfce_homologacao;
+  const campo = ambiente === 1 ? "proximo_numero_nfce_producao" : "proximo_numero_nfce_homologacao";
+  await db
+    .update(dadosFiscaisLoja)
+    .set({ [campo]: sql`GREATEST(COALESCE(${coluna}, ${dadosFiscaisLoja.numero_inicial_nfce}), ${p.final + 1})` })
+    .where(eq(dadosFiscaisLoja.loja_id, lojaId));
+
+  return { ok: true, protocolo };
+}
+
+/** procInutNFe guardado (download do XML). */
+export async function xmlInutilizacaoGuardado(lojaId: number, id: number): Promise<{ xml: string; nome: string } | null> {
+  const [i] = await db
+    .select()
+    .from(nfceInutilizacoes)
+    .where(and(eq(nfceInutilizacoes.id, id), eq(nfceInutilizacoes.loja_id, lojaId)))
+    .limit(1);
+  return i ? { xml: i.xml, nome: `inutilizacao-serie${i.serie}-${i.numero_inicial}-${i.numero_final}.xml` } : null;
 }

@@ -574,3 +574,36 @@ export function xmlCancelamento(p: { chave: string; protocolo: string; justifica
   const envio = `<envEvento xmlns="${NS_NFE}" versao="1.00">${t("idLote", String(Date.now()).slice(-15))}${evento}</envEvento>`;
   return { envio, evento };
 }
+
+/**
+ * Pedido de inutilizacao de numeracao (inutNFe 4.00) assinado. Id = "ID" + cUF + ano(2) + CNPJ +
+ * modelo + serie(3) + numero inicial(9) + numero final(9). `ano` = ano (2 digitos) do pedido.
+ */
+export function xmlInutilizacao(
+  p: { cnpj: string; ambiente: Ambiente; uf: string; ano: number; serie: number; inicial: number; final: number; justificativa: string },
+  cert: CertificadoA1
+): string {
+  const uf = configUf(p.uf);
+  const ano = String(p.ano % 100).padStart(2, "0");
+  const cnpj = so(p.cnpj).padStart(14, "0");
+  const id = `ID${uf.cUF}${ano}${cnpj}65${String(p.serie).padStart(3, "0")}${String(p.inicial).padStart(9, "0")}${String(p.final).padStart(9, "0")}`;
+  const infInut =
+    `<infInut xmlns="${NS_NFE}" Id="${id}">` +
+    t("tpAmb", String(p.ambiente)) +
+    t("xServ", "INUTILIZAR") +
+    t("cUF", uf.cUF) +
+    t("ano", ano) +
+    t("CNPJ", cnpj) +
+    t("mod", "65") +
+    t("serie", String(p.serie)) +
+    t("nNFIni", String(p.inicial)) +
+    t("nNFFin", String(p.final)) +
+    t("xJust", txt(p.justificativa, 255)) +
+    "</infInut>";
+  return `<inutNFe xmlns="${NS_NFE}" versao="4.00">${semXmlnsRedundante(infInut)}${assinar(infInut, id, cert)}</inutNFe>`;
+}
+
+/** XML de distribuicao da inutilizacao (o que a loja guarda): pedido + retorno da SEFAZ. */
+export function montarProcInut(inutNFe: string, retInutNFe: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><ProcInutNFe xmlns="${NS_NFE}" versao="4.00">${inutNFe}${retInutNFe}</ProcInutNFe>`;
+}

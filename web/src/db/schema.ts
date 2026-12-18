@@ -1612,6 +1612,28 @@ export const notasFiscais = pgTable(
 );
 
 /*
+ * Inutilizacoes de numeracao da NFC-e (emissor proprio) homologadas pela SEFAZ: numeros que nunca
+ * vao ter nota (pulados, rejeitados e abandonados). xml = procInutNFe, guarda obrigatoria de 5 anos.
+ */
+export const nfceInutilizacoes = pgTable(
+  "nfce_inutilizacoes",
+  {
+    id: integer("id").generatedByDefaultAsIdentity().notNull().primaryKey(),
+    loja_id: integer("loja_id").notNull(),
+    /* 1 = producao, 2 = homologacao (tpAmb). */
+    ambiente: integer("ambiente").notNull(),
+    serie: integer("serie").notNull(),
+    numero_inicial: integer("numero_inicial").notNull(),
+    numero_final: integer("numero_final").notNull(),
+    justificativa: text("justificativa").notNull(),
+    protocolo: varchar("protocolo", { length: 30 }).notNull(),
+    xml: text("xml").notNull(),
+    criado_em: timestamp("criado_em", { mode: "string" }).notNull().defaultNow(),
+  },
+  (t) => [index("nfce_inutilizacoes_idx_loja").on(t.loja_id, t.ambiente, t.serie)]
+);
+
+/*
  * Controle de desperdicio (/desperdicios): perdas de produtos, insumos e embalagens com o custo.
  * produto_id so referencia o produto pros relatorios — lancar perda NAO mexe no estoque.
  */

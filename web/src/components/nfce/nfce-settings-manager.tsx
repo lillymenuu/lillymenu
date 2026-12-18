@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { DadosFiscaisLoja, ProvedorNfceLoja } from "@/db/queries/nfce";
 import { cn } from "cn";
 import { ContingenciaPainel } from "@/components/nfce/contingencia-painel";
+import { InutilizacaoNumeracao } from "@/components/nfce/inutilizacao-numeracao";
 
 const REGIMES_TRIBUTARIOS: Record<string, string> = {
   "1": "Simples Nacional",
@@ -375,6 +376,8 @@ export function NfceSettingsManager({
           </div>
         </div>
       </div>
+
+      {proprio && status === "ativo" && <InutilizacaoNumeracao />}
     </div>
   );
 }
