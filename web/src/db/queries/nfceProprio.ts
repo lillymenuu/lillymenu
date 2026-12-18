@@ -474,7 +474,7 @@ export async function emitirNfceProprio(lojaId: number, pedidoId: number, dadosF
 
     // Com a loja em contingencia, a tentativa normal espera pouco: se a SEFAZ continua fora, o caixa nao fica travado.
     const timeout = emContingenciaDesde || contingencia ? TIMEOUT_EM_CONTINGENCIA_MS : undefined;
-    const resp = await chamarSefaz(uf, ambiente, "autorizacao", envelopeLote(gerada.xml, idLote()), cert.cert, timeout);
+    const resp = (await simulandoSefazFora(lojaId, ambiente)) ? RESPOSTA_SIMULADA : await chamarSefaz(uf, ambiente, "autorizacao", envelopeLote(gerada.xml, idLote()), cert.cert, timeout);
 
     if (sefazIndisponivel(resp)) {
       // Ja e de contingencia (correcao de uma rejeitada): fica aguardando a transmissao automatica.
@@ -575,6 +575,22 @@ function mensagemRejeicaoContingencia(motivo: string | null | undefined): string
 
 const idLote = () => String(Date.now()).slice(-15);
 
+/*
+ * Teste da contingencia (superadmin > Integracao NFC-e): com a config ligada, a loja trata a SEFAZ
+ * como fora do ar — a emissao vai direto pra contingencia e a transmissao das pendentes nao acontece.
+ * So vale em HOMOLOGACAO (ambiente 2); em producao a config e ignorada.
+ */
+export const CHAVE_SIMULAR_FORA = "nfce_simular_sefaz_fora";
+const RESPOSTA_SIMULADA = { ok: false as const, erro: "SEFAZ fora do ar (simulação de teste).", timeout: false };
+
+async function simulandoSefazFora(lojaId: number, ambiente: Ambiente): Promise<boolean> {
+  return ambiente === 2 && (await getConfig(lojaId, CHAVE_SIMULAR_FORA, "")) === "1";
+}
+
+export async function salvarSimulacaoSefazFora(lojaId: number, ligado: boolean): Promise<void> {
+  await salvarConfig(lojaId, CHAVE_SIMULAR_FORA, ligado ? "1" : "");
+}
+
 /** SEFAZ fora: sem resposta, sem conexao, erro 5xx ou servico paralisado. Erro 4xx nao conta (e problema do envio/certificado). */
 function sefazIndisponivel(resp: Awaited<ReturnType<typeof chamarSefaz>>): boolean {
   if (!resp.ok) return Boolean(resp.timeout) || resp.http === undefined || resp.http >= 500;
@@ -629,7 +645,7 @@ async function adotarNormalAutorizada(pedidoId: number, xmlContingencia: string,
   return nota;
 }
 
-type ContextoLoja = { dados: DadosFiscais; cert: CertificadoA1; uf: string; csc: { id: string; codigo: string } | null };
+type ContextoLoja = { dados: DadosFiscais; cert: CertificadoA1; uf: string; csc: { id: string; codigo: string } | null; simularFora: boolean };
 
 async function contextoLoja(lojaId: number): Promise<ContextoLoja | null> {
   const [dados] = await db.select().from(dadosFiscaisLoja).where(eq(dadosFiscaisLoja.loja_id, lojaId)).limit(1);
@@ -637,7 +653,7 @@ async function contextoLoja(lojaId: number): Promise<ContextoLoja | null> {
   if (!dados || !cert.ok) return null;
   const uf = (await getConfig(lojaId, "loja_estado", "")).toUpperCase();
   const csc = dados.id_codigo_seguranca_contribuinte && dados.codigo_seguranca_contribuinte ? { id: dados.id_codigo_seguranca_contribuinte, codigo: dados.codigo_seguranca_contribuinte } : null;
-  return { dados, cert: cert.cert, uf, csc };
+  return { dados, cert: cert.cert, uf, csc, simularFora: (await getConfig(lojaId, CHAVE_SIMULAR_FORA, "")) === "1" };
 }
 
 type ResultadoTransmissaoNota = "autorizada" | "rejeitada" | "pendente" | "sefaz_fora";
@@ -650,6 +666,7 @@ async function transmitirNotaContingencia(nota: NotaFiscal, ctx: ContextoLoja): 
     await db.update(notasFiscais).set({ ...patch, atualizado_em: new Date().toISOString() }).where(eq(notasFiscais.pedido_id, nota.pedido_id));
   };
 
+  if (ctx.simularFora && ambiente === 2) return "sefaz_fora";
   const resp = await chamarSefaz(ctx.uf, ambiente, "autorizacao", envelopeLote(nota.xml_autorizado, idLote()), ctx.cert, TIMEOUT_TRANSMISSAO_MS);
   if (sefazIndisponivel(resp)) return "sefaz_fora";
   if (!resp.ok) {
@@ -776,6 +793,8 @@ export async function sincronizarContingenciasLoja(lojaId: number): Promise<Resu
 
 export type ResumoContingencia = {
   emContingenciaDesde: string | null;
+  /** Teste ligado no superadmin: a SEFAZ e tratada como fora do ar (so em homologacao). */
+  simulacao: boolean;
   pendentes: number;
   /** criado_em (hora da loja) da pendente mais antiga — prazo de 24 h pra transmitir. */
   maisAntiga: string | null;
@@ -784,8 +803,9 @@ export type ResumoContingencia = {
 
 /** Painel da tela de NFC-e: contingencia ativa, pendentes de envio e contingencias rejeitadas a corrigir. */
 export async function resumoContingencia(lojaId: number): Promise<ResumoContingencia> {
-  const [desde, pend, rejeitadas] = await Promise.all([
+  const [desde, simulacao, pend, rejeitadas] = await Promise.all([
     contingenciaDesde(lojaId),
+    getConfig(lojaId, CHAVE_SIMULAR_FORA, "").then((v) => v === "1"),
     db
       .select({ n: sql<number>`count(*)::int`, maisAntiga: sql<string | null>`min(${notasFiscais.criado_em})::text` })
       .from(notasFiscais)
@@ -805,7 +825,7 @@ export async function resumoContingencia(lojaId: number): Promise<ResumoContinge
       .orderBy(asc(notasFiscais.criado_em))
       .limit(30),
   ]);
-  return { emContingenciaDesde: desde?.toISOString() ?? null, pendentes: pend[0]?.n ?? 0, maisAntiga: pend[0]?.maisAntiga ?? null, rejeitadas };
+  return { emContingenciaDesde: desde?.toISOString() ?? null, simulacao, pendentes: pend[0]?.n ?? 0, maisAntiga: pend[0]?.maisAntiga ?? null, rejeitadas };
 }
 
 /** Nota autorizada ganha os links de DANFE/XML (gerados na hora a partir do XML guardado). */

@@ -64,7 +64,7 @@ export function ContingenciaPainel({ onTransmitido }: { onTransmitido?: () => vo
     }
   }
 
-  if (!resumo || (!resumo.emContingenciaDesde && resumo.pendentes === 0 && resumo.rejeitadas.length === 0)) return null;
+  if (!resumo || (!resumo.simulacao && !resumo.emContingenciaDesde && resumo.pendentes === 0 && resumo.rejeitadas.length === 0)) return null;
 
   const horas = resumo.maisAntiga ? horasDesde(resumo.maisAntiga) : 0;
   const prazoPerto = resumo.pendentes > 0 && horas >= PRAZO_HORAS - 4;
@@ -84,8 +84,15 @@ export function ContingenciaPainel({ onTransmitido }: { onTransmitido?: () => vo
               <p className="text-xs text-muted-foreground">
                 {resumo.pendentes > 0
                   ? `${resumo.pendentes} ${resumo.pendentes === 1 ? "nota aguardando" : "notas aguardando"} envio à SEFAZ${resumo.maisAntiga ? ` (a mais antiga é de ${dataHoraCurta(resumo.maisAntiga)})` : ""}. O envio é automático quando a SEFAZ voltar; o prazo é de ${PRAZO_HORAS} h.`
-                  : "A SEFAZ não estava respondendo. As próximas notas tentam o envio normal primeiro."}
+                  : resumo.emContingenciaDesde
+                    ? "A SEFAZ não estava respondendo. As próximas notas tentam o envio normal primeiro."
+                    : "Nenhuma nota em contingência no momento."}
               </p>
+              {resumo.simulacao && (
+                <p className="text-xs font-medium text-amber-800">
+                  Teste ligado: a SEFAZ está sendo simulada fora do ar (só em homologação). O envio só acontece depois de desligar o teste no suporte.
+                </p>
+              )}
               {prazoPerto && (
                 <p className="flex items-center gap-1 text-xs font-medium text-red-700">
                   <TriangleAlert className="size-3.5" /> Prazo de {PRAZO_HORAS} h perto do fim. Tente transmitir agora.

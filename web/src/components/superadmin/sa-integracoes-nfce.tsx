@@ -61,6 +61,32 @@ export function SaIntegracoesNfce({
     }
   }
 
+  async function alternarSimulacao(loja: LojaEmissorProprio, ligado: boolean) {
+    setSalvandoLoja(loja.id);
+    try {
+      const resp = await fetch("/api/superadmin/integracoes-nfce", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lojaId: loja.id, simularSefazFora: ligado }),
+      });
+      const data = await resp.json();
+      if (!data.ok) {
+        toast.error(data.msg || "Erro ao alterar o teste.");
+        return;
+      }
+      setLojas((atual) => atual.map((l) => (l.id === loja.id ? { ...l, simularSefazFora: ligado } : l)));
+      toast.success(
+        ligado
+          ? `${loja.nome}: SEFAZ simulada fora do ar. As NFC-e saem em contingência até você desligar.`
+          : `${loja.nome}: simulação desligada. As notas em contingência são transmitidas na próxima tentativa.`
+      );
+    } catch {
+      toast.error("Falha de conexão ao alterar o teste.");
+    } finally {
+      setSalvandoLoja(null);
+    }
+  }
+
   async function ativar(provedor: ProvedorNfce) {
     if (provedor === provedorAtivo) return;
     setSalvando(provedor);
@@ -154,15 +180,39 @@ export function SaIntegracoesNfce({
         ) : (
           <div className="divide-y rounded-xl border">
             {lojas.map((loja) => (
-              <div key={loja.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium">{loja.nome}</div>
-                  <div className="text-xs text-muted-foreground">
-                    #{loja.id} · {loja.uf || "UF não informada"}
-                    {loja.ativo && ` · ${loja.statusFiscal ? STATUS_FISCAL[loja.statusFiscal] : "Sem dados fiscais"}`}
+              <div key={loja.id} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{loja.nome}</div>
+                    <div className="text-xs text-muted-foreground">
+                      #{loja.id} · {loja.uf || "UF não informada"}
+                      {loja.ativo && ` · ${loja.statusFiscal ? STATUS_FISCAL[loja.statusFiscal] : "Sem dados fiscais"}`}
+                      {loja.ativo && loja.statusFiscal && ` · ${loja.producao ? "Produção" : "Homologação"}`}
+                    </div>
                   </div>
+                  <Switch checked={loja.ativo} disabled={salvandoLoja !== null} onCheckedChange={(v) => alternarEmissorProprio(loja, v)} aria-label={`Emissor próprio para ${loja.nome}`} />
                 </div>
-                <Switch checked={loja.ativo} disabled={salvandoLoja !== null} onCheckedChange={(v) => alternarEmissorProprio(loja, v)} aria-label={`Emissor próprio para ${loja.nome}`} />
+                {/* Teste da contingencia: so em homologacao (em producao a config e ignorada no emissor). */}
+                {loja.ativo && (
+                  <div className="mt-2 flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-3 py-2">
+                    <div className="min-w-0 text-xs">
+                      <div className="font-medium">Simular SEFAZ fora do ar</div>
+                      <div className="text-muted-foreground">
+                        {loja.producao
+                          ? "Disponível só em homologação."
+                          : loja.simularSefazFora
+                            ? "Ligado: as NFC-e saem em contingência e não são transmitidas até desligar."
+                            : "Teste da contingência: as NFC-e saem em contingência enquanto estiver ligado."}
+                      </div>
+                    </div>
+                    <Switch
+                      checked={loja.simularSefazFora && !loja.producao}
+                      disabled={salvandoLoja !== null || (loja.producao && !loja.simularSefazFora)}
+                      onCheckedChange={(v) => alternarSimulacao(loja, v)}
+                      aria-label={`Simular SEFAZ fora do ar para ${loja.nome}`}
+                    />
+                  </div>
+                )}
               </div>
             ))}
           </div>

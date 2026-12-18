@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessaoSuperadmin } from "@/lib/session";
 import { getProvedorNfceAtivo, salvarEmissorProprioLoja, salvarProvedorNfceAtivo, type ProvedorNfce } from "@/db/queries/nfce";
+import { salvarSimulacaoSefazFora } from "@/db/queries/nfceProprio";
 
 function statusCredenciais() {
   return {
@@ -29,6 +30,12 @@ export async function POST(request: Request) {
   // Liga/desliga o emissor proprio de UMA loja (nao mexe no provedor global).
   if (body && typeof body.lojaId === "number" && typeof body.emissorProprio === "boolean") {
     await salvarEmissorProprioLoja(body.lojaId, body.emissorProprio);
+    return NextResponse.json({ ok: true });
+  }
+
+  // Teste da contingencia: simula SEFAZ fora do ar pra UMA loja (so tem efeito em homologacao).
+  if (body && typeof body.lojaId === "number" && typeof body.simularSefazFora === "boolean") {
+    await salvarSimulacaoSefazFora(body.lojaId, body.simularSefazFora);
     return NextResponse.json({ ok: true });
   }
 

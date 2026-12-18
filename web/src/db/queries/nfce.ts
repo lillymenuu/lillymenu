@@ -71,25 +71,38 @@ export async function salvarEmissorProprioLoja(lojaId: number, ativo: boolean): 
   await db.update(dadosFiscaisLoja).set({ status: "pendente", erro_mensagem: null }).where(eq(dadosFiscaisLoja.loja_id, lojaId));
 }
 
-export type LojaEmissorProprio = { id: number; nome: string; uf: string; ativo: boolean; statusFiscal: DadosFiscaisLoja["status"] | null };
+export type LojaEmissorProprio = {
+  id: number;
+  nome: string;
+  uf: string;
+  ativo: boolean;
+  statusFiscal: DadosFiscaisLoja["status"] | null;
+  /** Dados fiscais em producao (o teste de SEFAZ fora so vale em homologacao). */
+  producao: boolean;
+  /** Teste "simular SEFAZ fora do ar" ligado (config nfce_simular_sefaz_fora). */
+  simularSefazFora: boolean;
+};
 
 /** Lojas que podem usar o emissor proprio (UF atendida) e as que ja usam (mesmo fora da UF), pro painel superadmin. */
 export async function listarLojasEmissorProprio(ufsSuportadas: string[]): Promise<LojaEmissorProprio[]> {
   const [listaLojas, cfgs, fiscais] = await Promise.all([
     db.select({ id: lojas.id, nome: lojas.nome }).from(lojas),
-    db.select({ lojaId: configuracoes.loja_id, chave: configuracoes.chave, valor: configuracoes.valor }).from(configuracoes).where(inArray(configuracoes.chave, ["loja_estado", "nfce_provedor"])),
-    db.select({ lojaId: dadosFiscaisLoja.loja_id, status: dadosFiscaisLoja.status }).from(dadosFiscaisLoja),
+    db.select({ lojaId: configuracoes.loja_id, chave: configuracoes.chave, valor: configuracoes.valor }).from(configuracoes).where(inArray(configuracoes.chave, ["loja_estado", "nfce_provedor", "nfce_simular_sefaz_fora"])),
+    db.select({ lojaId: dadosFiscaisLoja.loja_id, status: dadosFiscaisLoja.status, producao: dadosFiscaisLoja.ambiente_producao }).from(dadosFiscaisLoja),
   ]);
   const uf = new Map<number, string>();
   const proprio = new Set<number>();
+  const simulando = new Set<number>();
   for (const c of cfgs) {
+    if (c.chave === "nfce_simular_sefaz_fora" && c.valor === "1") simulando.add(c.lojaId);
     if (c.chave === "loja_estado") uf.set(c.lojaId, String(c.valor ?? "").toUpperCase());
     if (c.chave === "nfce_provedor" && c.valor === "proprio") proprio.add(c.lojaId);
   }
   const statusFiscal = new Map(fiscais.map((f) => [f.lojaId, f.status]));
+  const producao = new Set(fiscais.filter((f) => f.producao).map((f) => f.lojaId));
   return listaLojas
     .filter((l) => proprio.has(l.id) || ufsSuportadas.includes(uf.get(l.id) ?? ""))
-    .map((l) => ({ id: l.id, nome: l.nome ?? `Loja ${l.id}`, uf: uf.get(l.id) ?? "", ativo: proprio.has(l.id), statusFiscal: statusFiscal.get(l.id) ?? null }))
+    .map((l) => ({ id: l.id, nome: l.nome ?? `Loja ${l.id}`, uf: uf.get(l.id) ?? "", ativo: proprio.has(l.id), statusFiscal: statusFiscal.get(l.id) ?? null, producao: producao.has(l.id), simularSefazFora: simulando.has(l.id) }))
     .sort((x, y) => Number(y.ativo) - Number(x.ativo) || x.nome.localeCompare(y.nome));
 }
 
