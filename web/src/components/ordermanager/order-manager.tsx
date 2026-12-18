@@ -1,5 +1,6 @@
 "use client";
 
+import { useCabecalhoFixo, cabecalhoFixoClass } from "@/components/use-cabecalho-fixo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ouvirPedidoAlterado } from "@/lib/pedidosSync";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -250,10 +251,12 @@ export function OrderManager({
   }
 
   const pedidoAlertaAtual = alertaMotoboy;
+  const { sentinelaRef, rolou } = useCabecalhoFixo();
 
   return (
     <div className="flex h-full flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={sentinelaRef} aria-hidden className="-mb-4 h-0" />
+      <div className={cabecalhoFixoClass(rolou, "flex flex-wrap items-center justify-between gap-3")}>
         <h1 className="text-lg font-semibold">Gestor de Pedidos</h1>
         <div className="flex items-center gap-2">
           <PushNotificacoes />
