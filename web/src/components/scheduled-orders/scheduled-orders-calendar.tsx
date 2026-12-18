@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CalendarClock, ChevronLeft, ChevronRight, Plus, Settings2, X } from "lucide-react";
+import { Bike, CalendarClock, ChevronLeft, ChevronRight, MapPin, Plus, Settings2, Store, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { OrderDetailDialog } from "@/components/ordermanager/order-detail-dialog";
 import { PedidosAgendadosDialog } from "@/components/settings/pedidos-agendados-dialog";
 import { usePosOverlay } from "@/components/pos/pos-overlay-provider";
@@ -109,6 +110,12 @@ export function ScheduledOrdersCalendar({
   const [carregando, setCarregando] = useState(false);
   const [diaSelecionado, setDiaSelecionado] = useState<string | null>(null);
   const [detalheId, setDetalheId] = useState<number | null>(null);
+  /* Modal do dia clicado. Ao abrir um pedido ele fecha (dois dialogs independentes se fechariam um ao
+     outro pelo clique "fora") e volta sozinho quando o detalhe do pedido fecha. */
+  /* diaModal continua preenchido depois de fechar: o conteudo nao some durante a animacao de saida. */
+  const [diaModal, setDiaModal] = useState<string | null>(null);
+  const [modalAberto, setModalAberto] = useState(false);
+  const [voltarParaDia, setVoltarParaDia] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [configAtual, setConfigAtual] = useState(agendamento);
 
@@ -202,8 +209,26 @@ export function ScheduledOrdersCalendar({
     if (!cel.noMes) {
       setMes(cel.mesCelula);
       setAno(cel.anoCelula);
+      setDiaSelecionado(cel.iso);
+      return;
     }
     setDiaSelecionado(cel.iso);
+    setDiaModal(cel.iso);
+    setModalAberto(true);
+  }
+
+  function abrirPedidoDoModal(id: number) {
+    setVoltarParaDia(true);
+    setModalAberto(false);
+    setDetalheId(id);
+  }
+
+  function fecharDetalhe() {
+    setDetalheId(null);
+    if (voltarParaDia) {
+      setModalAberto(true);
+      setVoltarParaDia(false);
+    }
   }
 
   function lancarPedidoNoDia(diaIso: string) {
@@ -211,8 +236,8 @@ export function ScheduledOrdersCalendar({
   }
 
   const totalMes = pedidos.length;
-  const pedidosDoDiaSelecionado = diaSelecionado ? pedidosPorDia.get(diaSelecionado) ?? [] : [];
-  const diaSelecionadoEhPassado = diaSelecionado !== null && diaSelecionado < hoje;
+  /* Modal do dia: sem os cancelados. */
+  const pedidosDoDiaModal = diaModal ? (pedidosPorDia.get(diaModal) ?? []).filter((p) => p.status !== "cancelado") : [];
 
   const proximosPedidos = useMemo(
     () => [...pedidos].filter((p) => !!p.agendamento).sort((a, b) => (a.agendamento ?? "").localeCompare(b.agendamento ?? "")),
@@ -365,17 +390,10 @@ export function ScheduledOrdersCalendar({
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card">
-          {diaSelecionado ? (
-            <DiaPainel
-              diaIso={diaSelecionado}
-              pedidos={pedidosDoDiaSelecionado}
-              ehPassado={diaSelecionadoEhPassado}
-              onFechar={() => setDiaSelecionado(null)}
-              onAbrirPedido={setDetalheId}
-              onLancarPedido={lancarPedidoNoDia}
-            />
-          ) : (
+        {/* No desktop o resumo ocupa so a altura do calendario e rola por dentro (absolute inset-0):
+            antes a lista de pedidos do mes definia a altura da linha e esticava o calendario junto. */}
+        <div className="relative max-lg:h-[560px]">
+          <div className="absolute inset-0 flex flex-col overflow-hidden rounded-2xl border bg-card">
             <ResumoMesPainel
               mes={mes}
               ano={ano}
@@ -383,13 +401,26 @@ export function ScheduledOrdersCalendar({
               onAbrirPedido={setDetalheId}
               onLancarPedido={() => abrirPos(undefined, { agendamentoPrefillData: hoje })}
             />
-          )}
+          </div>
         </div>
       </div>
 
+      <DiaPedidosDialog
+        diaIso={diaModal}
+        aberto={modalAberto}
+        pedidos={pedidosDoDiaModal}
+        ehPassado={diaModal !== null && diaModal < hoje}
+        onFechar={() => setModalAberto(false)}
+        onAbrirPedido={abrirPedidoDoModal}
+        onLancarPedido={(dia) => {
+          setModalAberto(false);
+          lancarPedidoNoDia(dia);
+        }}
+      />
+
       <OrderDetailDialog
         open={detalheId !== null}
-        onOpenChange={(v) => !v && setDetalheId(null)}
+        onOpenChange={(v) => !v && fecharDetalhe()}
         pedidoId={detalheId}
         motoboys={motoboys}
         phpAdminUrl={phpAdminUrl}
@@ -436,54 +467,165 @@ function PedidoRow({ pedido, onClick }: { pedido: Pedido; onClick: () => void })
   );
 }
 
-function DiaPainel({
-  diaIso,
+const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+function DiaPedidosDialog({
+  diaIso: dia,
+  aberto,
   pedidos,
   ehPassado,
   onFechar,
   onAbrirPedido,
   onLancarPedido,
 }: {
-  diaIso: string;
+  diaIso: string | null;
+  aberto: boolean;
   pedidos: Pedido[];
   ehPassado: boolean;
   onFechar: () => void;
   onAbrirPedido: (id: number) => void;
   onLancarPedido: (diaIso: string) => void;
 }) {
+
+  const totalDia = pedidos.reduce((acc, p) => acc + Number(p.total || 0), 0);
+  const entregas = pedidos.filter((p) => p.tipo === "entrega").length;
+  const retiradas = pedidos.length - entregas;
+  const [, m, d] = (dia ?? "0000-01-01").split("-").map(Number);
+
   return (
-    <>
-      <div className="flex shrink-0 items-start justify-between gap-2 border-b p-4">
-        <div>
-          <div className="text-sm font-semibold">{formatDiaExtenso(diaIso)}</div>
-          <div className="text-xs text-muted-foreground">
-            {pedidos.length} pedido{pedidos.length === 1 ? "" : "s"} agendado{pedidos.length === 1 ? "" : "s"}
+    <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
+      <DialogContent className="flex max-h-[min(88dvh,760px)] flex-col gap-0 overflow-hidden rounded-3xl p-0 sm:max-w-xl">
+        {/* Cabecalho */}
+        <div className="relative shrink-0 overflow-hidden border-b bg-gradient-to-br from-primary/[0.12] via-primary/[0.04] to-transparent px-6 pt-6 pb-5">
+          <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-primary/10 blur-3xl" />
+          <div className="relative flex items-center gap-4">
+            <div className="flex size-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/25">
+              <span className="text-[10px] font-semibold tracking-[0.18em] uppercase opacity-80">{MESES_CURTOS[m - 1]}</span>
+              <span className="text-2xl leading-none font-bold tabular-nums">{d}</span>
+            </div>
+            <div className="min-w-0">
+              <DialogTitle className="text-lg font-semibold tracking-tight">{dia ? formatDiaExtenso(dia) : ""}</DialogTitle>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {pedidos.length === 0
+                  ? "Nenhum pedido para este dia"
+                  : `${pedidos.length} pedido${pedidos.length === 1 ? "" : "s"} agendado${pedidos.length === 1 ? "" : "s"}`}
+              </p>
+            </div>
+          </div>
+
+          {pedidos.length > 0 && (
+            <div className="relative mt-5 grid grid-cols-3 gap-2">
+              <Resumo icone={<Wallet className="size-3.5" />} rotulo="Total previsto" valor={formatBRL(totalDia)} />
+              <Resumo icone={<Bike className="size-3.5" />} rotulo="Entregas" valor={String(entregas)} />
+              <Resumo icone={<Store className="size-3.5" />} rotulo="Retiradas" valor={String(retiradas)} />
+            </div>
+          )}
+        </div>
+
+        {/* Linha do tempo */}
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+          {pedidos.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+              <div className="flex size-14 items-center justify-center rounded-2xl bg-muted">
+                <CalendarClock className="size-6 text-muted-foreground/60" />
+              </div>
+              <p className="text-sm text-muted-foreground">Nenhum pedido agendado neste dia.</p>
+            </div>
+          ) : (
+            <ol className="relative space-y-3">
+              <span aria-hidden className="absolute top-3 bottom-3 left-[2.375rem] w-px bg-gradient-to-b from-primary/30 via-border to-transparent" />
+              {pedidos.map((p, i) => (
+                <PedidoTimeline key={p.id} pedido={p} indice={i} onClick={() => onAbrirPedido(p.id)} />
+              ))}
+            </ol>
+          )}
+        </div>
+
+        {dia && !ehPassado ? (
+          <div className="shrink-0 border-t bg-muted/30 p-4">
+            <Button className="h-10 w-full rounded-xl" onClick={() => onLancarPedido(dia)}>
+              <Plus className="size-4" /> Lançar pedido agendado para este dia
+            </Button>
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Resumo({ icone, rotulo, valor }: { icone: React.ReactNode; rotulo: string; valor: string }) {
+  return (
+    <div className="rounded-2xl border border-primary/10 bg-background/70 px-3 py-2.5 backdrop-blur-sm">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <span className="text-primary">{icone}</span>
+        {rotulo}
+      </div>
+      <div className="mt-1 truncate text-sm font-semibold tabular-nums">{valor}</div>
+    </div>
+  );
+}
+
+function PedidoTimeline({ pedido, indice, onClick }: { pedido: Pedido; indice: number; onClick: () => void }) {
+  const statusCor = STATUS_CORES[pedido.status] ?? STATUS_CORES.pendente;
+  const tipoPill = TIPO_PILL[pedido.tipo] ?? TIPO_PILL.retirada;
+  const hora = pedido.agendamento ? horaDoAgendamento(pedido.agendamento) : "--:--";
+  const pagamento = pedido.pagamentos?.length
+    ? pedido.pagamentos.map((pg) => pg.forma).filter(Boolean).join(" + ")
+    : pedido.forma_pagamento;
+
+  return (
+    <li
+      className="relative flex items-start gap-3 animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-300 motion-reduce:animate-none"
+      style={{ animationDelay: `${Math.min(indice, 10) * 40}ms` }}
+    >
+      <div className="flex w-[3.25rem] shrink-0 flex-col items-center pt-3">
+        <span className="text-xs font-semibold tabular-nums">{hora}</span>
+        <span className="relative z-10 mt-1.5 size-2.5 rounded-full border-2 border-background bg-primary ring-2 ring-primary/20" />
+      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        className="group relative min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card p-3.5 text-left shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 active:translate-y-0 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      >
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1 origin-top scale-y-0 bg-primary transition-transform duration-300 group-hover:scale-y-100" />
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold">{pedido.nome}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">#{pedido.codigo ?? pedido.id}</span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: tipoPill.bg, color: tipoPill.fg }}>
+                {tipoPill.label}
+              </span>
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: statusCor.bg, color: statusCor.fg }}>
+                {STATUS_LABELS[pedido.status] ?? pedido.status}
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="text-sm font-bold tabular-nums">{formatBRL(pedido.total)}</span>
+            <ChevronRight className="size-4 -translate-x-1 text-primary opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
           </div>
         </div>
-        <Button className="rounded-xl" variant="ghost" size="icon-sm" onClick={onFechar} aria-label="Voltar para o resumo do mês">
-          <X className="size-4" />
-        </Button>
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
-        {pedidos.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 py-8 text-center">
-            <CalendarClock className="size-8 text-muted-foreground/50" />
-            <p className="text-sm text-muted-foreground">Nenhum pedido agendado neste dia.</p>
+        {(pedido.tipo === "entrega" && pedido.endereco_entrega) || pagamento ? (
+          <div className="mt-2.5 space-y-1 border-t border-dashed pt-2.5 text-xs text-muted-foreground">
+            {pedido.tipo === "entrega" && pedido.endereco_entrega ? (
+              <div className="flex items-start gap-1.5">
+                <MapPin className="mt-0.5 size-3 shrink-0" />
+                <span className="line-clamp-1">{pedido.endereco_entrega}</span>
+              </div>
+            ) : null}
+            {pagamento ? (
+              <div className="flex items-center gap-1.5">
+                <Wallet className="size-3 shrink-0" />
+                <span className="truncate">{pagamento}</span>
+              </div>
+            ) : null}
           </div>
-        ) : (
-          pedidos.map((p) => <PedidoRow key={p.id} pedido={p} onClick={() => onAbrirPedido(p.id)} />)
-        )}
-      </div>
-
-      {!ehPassado ? (
-        <div className="shrink-0 border-t p-3">
-          <Button className="w-full rounded-xl" onClick={() => onLancarPedido(diaIso)}>
-            <Plus className="size-4" /> Lançar pedido agendado para este dia
-          </Button>
-        </div>
-      ) : null}
-    </>
+        ) : null}
+      </button>
+    </li>
   );
 }
 
@@ -504,7 +646,7 @@ function ResumoMesPainel({
     <>
       <div className="shrink-0 border-b p-4">
         <div className="text-sm font-semibold">Resumo de {MESES[mes - 1]}</div>
-        <div className="text-xs text-muted-foreground">Selecione um dia no calendário para ver os detalhes.</div>
+        <div className="text-xs text-muted-foreground">Clique em um dia no calendário para ver os pedidos dele.</div>
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
