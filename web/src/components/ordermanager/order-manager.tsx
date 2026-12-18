@@ -265,7 +265,7 @@ export function OrderManager({
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 gap-3 overflow-x-auto sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid flex-1 grid-cols-1 gap-1 overflow-x-auto sm:grid-cols-2 xl:grid-cols-4">
         {COLUNAS.map((coluna) => {
           const filtro = filtros[coluna.status];
           const pedidosColuna = pedidos.filter((p) => {
@@ -286,7 +286,7 @@ export function OrderManager({
               onDragLeave={() => setDragOverStatus((s) => (s === coluna.status ? null : s))}
               onDrop={(e) => onDrop(e, coluna.status)}
               className={cn(
-                "flex min-h-[320px] flex-col overflow-hidden rounded-xl border transition-shadow",
+                "flex min-h-[320px] flex-col overflow-hidden rounded border transition-shadow",
                 dragOverStatus === coluna.status && "ring-2 ring-primary ring-offset-2"
               )}
             >
@@ -328,7 +328,7 @@ export function OrderManager({
                 </div>
               </div>
 
-              <div className="flex max-h-[1300px] flex-1 flex-col gap-3 overflow-y-auto bg-muted/30 p-2">
+              <div className="flex max-h-[1300px] flex-1 flex-col gap-3 overflow-y-auto bg-gray-200 p-2 dark:bg-muted/40">
                 {pedidosColuna.length === 0 && (
                   <div className="flex flex-1 items-center justify-center py-10 text-center text-xs text-muted-foreground">
                     Nenhum pedido aqui.
